@@ -1,11 +1,12 @@
 import { CommentsService, SongComment, ago } from '../core/comments.service';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BRANCH, OWNER, REPO, sha256 } from '../core/content.service';
 import { Release, ReleaseStatus, ReleaseType, SiteContent, Track } from '../core/models';
 
 declare const DSMedia: any;
 const MAXB = 45 * 1024 * 1024;
+const TS = /^\s*\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]\s?/;
 const uid = (p: string) => p + '-' + Math.random().toString(36).slice(2, 8);
 const TYPES: ReleaseType[] = ['Album', 'EP', 'Single', 'Deluxe'];
 const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art, previews, tracklist hidden'], ['announced', 'Announced — title, artwork, date, credits, pre-save'],
@@ -147,7 +148,17 @@ const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art,
                     <label>Preview starts at (seconds)<input type="number" min="0" [value]="t.previewStart ?? ''" (input)="t.previewStart = num($event); touch()" placeholder="e.g. 45" /></label>
                     <label>Credits<input [value]="t.credits || ''" (input)="t.credits = v($event); touch()" placeholder="Prod. … · Written by …" /></label>
                   </div>
-                  <label>Lyrics <small class="hint">— plain, or synced with [mm:ss.xx] at the start of lines</small><textarea rows="8" (input)="t.lyrics = v($event); touch()">{{ t.lyrics || '' }}</textarea></label>
+                  <label>Lyrics <small class="hint">— paste plain lyrics, then sync them to the song</small><textarea rows="8" [value]="t.lyrics || ''" (input)="t.lyrics = v($event); touch()"></textarea></label>
+                  <div class="lsync">
+                    @if (lsync().get(t.id); as st) {
+                      <div class="lsync-prog"><i [style.width.%]="st.p * 100"></i></div><small>{{ st.m }}</small>
+                    } @else {
+                      <span class="lsync-state" [class.on]="isSynced(t.lyrics)">{{ isSynced(t.lyrics) ? '● Synced' : '○ Not synced' }}</span>
+                      <button type="button" class="abtn ghost sm" [disabled]="!t.audio || !t.lyrics?.trim()" (click)="autoSync(t)">✨ Auto-sync</button>
+                      <button type="button" class="abtn ghost sm" [disabled]="!t.audio || !t.lyrics?.trim()" (click)="openTap(t)">Tap to sync / fix</button>
+                      @if (syncNote().get(t.id); as n) { <small class="lsync-note">{{ n }}</small> }
+                    }
+                  </div>
                 </div>
               </details>
             } @empty { <p class="hint">No tracks yet.</p> }
@@ -161,6 +172,40 @@ const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art,
         }
       </main>
     </div>
+    }
+
+    @if (tap(); as tp) {
+      <div class="tap-scrim" (click)="closeTap()"></div>
+      <section class="tap" role="dialog" aria-label="Sync lyrics" (keydown)="tapKey($event)" tabindex="-1" #tapBox>
+        <header class="tap-h">
+          <div><h2>Sync lyrics</h2><small>{{ tp.title || 'Untitled track' }}</small></div>
+          <button class="abtn ghost sm" (click)="closeTap()">Cancel</button>
+          <button class="abtn red sm" (click)="saveTap()">Save</button>
+        </header>
+        <audio #tapAudio [src]="src(tp.audio)" preload="auto" (timeupdate)="tapT.set(tapAudio.currentTime)" (play)="tapPlaying.set(true)" (pause)="tapPlaying.set(false)" (loadedmetadata)="tapDur.set(tapAudio.duration)"></audio>
+        <div class="tap-player">
+          <button class="tap-pp" (click)="tapAudio.paused ? tapAudio.play() : tapAudio.pause()">{{ tapPlaying() ? '❚❚' : '▶' }}</button>
+          <span>{{ clock(tapT()) }}</span>
+          <input type="range" min="0" [max]="tapDur() || 0" step="0.05" [value]="tapT()" (input)="tapAudio.currentTime = +v($event)" />
+          <span>{{ clock(tapDur()) }}</span>
+        </div>
+        <ol class="tap-lines" #tapList>
+          @for (l of tapLines(); track $index) {
+            <li [class.cur]="$index === tapCur()" [class.live]="$index === tapLive()" [class.tag]="l.tag" (click)="tapPick($index, tapAudio)">
+              <span class="tap-ts">{{ l.t === null ? '––:––' : clock(l.t, true) }}</span><span class="tap-tx">{{ l.text }}</span>
+            </li>
+          }
+        </ol>
+        <footer class="tap-f">
+          <button class="abtn ghost sm" (click)="tapUndo(tapAudio)" [disabled]="tapCur() === 0">↶ Back</button>
+          <button class="abtn ghost sm" (click)="tapNudge(-0.2)">−0.2s</button>
+          <button class="tap-btn" (click)="tapStamp(tapAudio)" [disabled]="tapCur() >= tapLines().length">
+            {{ tapCur() >= tapLines().length ? 'All lines synced ✓' : 'TAP — this line starts now' }}<small>Space / Enter</small></button>
+          <button class="abtn ghost sm" (click)="tapNudge(0.2)">+0.2s</button>
+          <button class="abtn ghost sm" (click)="tapRestart(tapAudio)">Restart</button>
+        </footer>
+        <p class="hint tap-help">Press play, then tap as each highlighted line begins. Click any line to jump there and re-tap from it.</p>
+      </section>
     }
   </div>`
 })
@@ -180,6 +225,93 @@ export class Admin {
     if (this.token) this.connect();
     addEventListener('beforeunload', (e) => { if (this.dirty()) { e.preventDefault(); (e as any).returnValue = ''; } });
     if (!(window as any).DSMedia) { const s = document.createElement('script'); s.src = 'media.js'; document.head.append(s); }
+    if (!(window as any).DSLyricSync) { const s = document.createElement('script'); s.src = 'lyricsync.js'; document.head.append(s); }
+  }
+
+  /* ---------- Lyrics sync ---------- */
+  lsync = signal(new Map<string, { p: number; m: string }>()); syncNote = signal(new Map<string, string>());
+  isSynced = (l?: string) => { const ls = String(l || '').split('\n').filter((x) => x.trim()); return ls.length > 0 && ls.filter((x) => TS.test(x)).length >= ls.length * 0.6; };
+  clock = (s: number, cs = false) => { s = Math.max(0, s || 0); const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${cs ? r.toFixed(2).padStart(5, '0') : String(Math.floor(r)).padStart(2, '0')}`; };
+  private setNote(id: string, m: string | null) { const x = new Map(this.syncNote()); m == null ? x.delete(id) : x.set(id, m); this.syncNote.set(x); }
+  private async audioUrl(t: Track) {
+    const u = this.src(t.audio); if (!u || u.startsWith('blob:')) return u;
+    try { if ((await fetch(u, { method: 'HEAD', cache: 'no-store' })).ok) return u; } catch {}
+    return `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${t.audio}`;
+  }
+  async autoSync(t: Track) {
+    const L = (window as any).DSLyricSync; if (!L) { alert('Lyric sync is still loading — try again in a moment.'); return; }
+    const set = (p: number, m: string) => { const x = new Map(this.lsync()); x.set(t.id, { p, m }); this.lsync.set(x); };
+    this.setNote(t.id, null); set(0.01, 'Starting…');
+    try {
+      const r = await L.auto(await this.audioUrl(t), t.lyrics, set);
+      t.lyrics = r.text; this.touch();
+      const pct = Math.round((r.matched / r.total) * 100);
+      this.setNote(t.id, pct >= 60 ? `Synced — ${pct}% of words heard clearly. Play it in “Tap to sync / fix” to check.`
+        : `Synced, but the AI only heard ${pct}% of the words, so some lines are estimated. Check with “Tap to sync / fix”.`);
+    } catch (e: any) { this.setNote(t.id, 'Auto-sync failed: ' + (e?.message || e) + ' — use “Tap to sync / fix” instead.'); }
+    finally { const x = new Map(this.lsync()); x.delete(t.id); this.lsync.set(x); this.rev.update((n) => n + 1); }
+  }
+
+  // tap-to-sync editor
+  tap = signal<Track | null>(null);
+  tapLines = signal<{ t: number | null; text: string; tag: boolean }[]>([]);
+  tapCur = signal(0); tapT = signal(0); tapDur = signal(0); tapPlaying = signal(false);
+  tapLive = computed(() => { const t = this.tapT(); let k = -1; this.tapLines().forEach((l, i) => { if (l.t !== null && l.t <= t + 0.05) k = i; }); return k; });
+  tapBox = viewChild<ElementRef<HTMLElement>>('tapBox'); tapList = viewChild<ElementRef<HTMLElement>>('tapList');
+  openTap(t: Track) {
+    const lines = String(t.lyrics || '').replace(/\r/g, '').split('\n').filter((x) => x.trim()).map((x) => {
+      const m = x.match(TS), text = (m ? x.slice(m[0].length) : x).trim();
+      return { t: m ? +m[1] * 60 + +m[2] : null, text, tag: /^\[.*\]$/.test(text) || /^\(.*\)$/.test(text) };
+    });
+    this.tapLines.set(lines); const first = lines.findIndex((l) => l.t === null);
+    this.tapCur.set(first < 0 ? 0 : first); this.tapT.set(0); this.tapDur.set(0); this.tap.set(t);
+    setTimeout(() => this.tapBox()?.nativeElement.focus(), 50);
+  }
+  closeTap() { this.tap.set(null); }
+  private tapScroll() { setTimeout(() => this.tapList()?.nativeElement.querySelector('.cur')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 0); }
+  private setLine(i: number, t: number | null) { const ls = [...this.tapLines()]; ls[i] = { ...ls[i], t }; this.tapLines.set(ls); }
+  tapStamp(a: HTMLAudioElement) {
+    const i = this.tapCur(); if (i >= this.tapLines().length) return;
+    if (a.paused) a.play();
+    this.setLine(i, Math.max(0, a.currentTime - 0.15)); // allow for reaction time
+    let n = i + 1; this.tapCur.set(n); this.tapScroll();
+  }
+  tapUndo(a: HTMLAudioElement) {
+    const i = Math.max(0, this.tapCur() - 1); this.setLine(i, null); this.tapCur.set(i);
+    const prev = this.tapLines().slice(0, i).reverse().find((l) => l.t !== null); a.currentTime = Math.max(0, (prev?.t ?? 0) - 0.5); this.tapScroll();
+  }
+  tapNudge(d: number) { const i = Math.max(0, this.tapCur() - 1), l = this.tapLines()[i]; if (l?.t != null) this.setLine(i, Math.max(0, +(l.t + d).toFixed(2))); }
+  tapPick(i: number, a: HTMLAudioElement) {
+    this.tapCur.set(i); const l = this.tapLines()[i], prev = this.tapLines().slice(0, i).reverse().find((x) => x.t !== null);
+    a.currentTime = Math.max(0, (l.t ?? prev?.t ?? 0) - 1); this.tapScroll();
+  }
+  tapRestart(a: HTMLAudioElement) {
+    if (!confirm('Clear all timings and start again?')) return;
+    this.tapLines.set(this.tapLines().map((l) => ({ ...l, t: null }))); this.tapCur.set(0); a.currentTime = 0; this.tapScroll();
+  }
+  tapKey(e: KeyboardEvent) {
+    const a = this.tapBox()?.nativeElement.querySelector('audio') as HTMLAudioElement; if (!a) return;
+    if ((e.target as HTMLElement).tagName === 'INPUT' && e.key !== ' ' && e.key !== 'Enter') return;
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.tapStamp(a); }
+    else if (e.key === 'Backspace') { e.preventDefault(); this.tapUndo(a); }
+    else if (e.key === 'Escape') this.closeTap();
+  }
+  saveTap() {
+    const t = this.tap(); if (!t) return;
+    const ls = this.tapLines().map((l) => ({ ...l }));
+    if (!ls.some((l) => l.t !== null)) { alert('Tap at least a few lines first.'); return; }
+    // fill untapped lines between their neighbours
+    ls.forEach((l, i) => {
+      if (l.t !== null) return;
+      let a = i - 1; while (a >= 0 && ls[a].t === null) a--;
+      let b = i + 1; while (b < ls.length && ls[b].t === null) b++;
+      const ta = a >= 0 ? ls[a].t! : 0, tb = b < ls.length ? ls[b].t! : Math.max(ta + 3, this.tapDur() || ta + 3);
+      l.t = ta + ((tb - ta) * (i - a)) / (b - a);
+    });
+    let last = -1; ls.forEach((l) => { if (l.t! <= last) l.t = last + 0.1; last = l.t!; });
+    const st = (s: number) => { const m = Math.floor(s / 60), r = s - m * 60; return `[${String(m).padStart(2, '0')}:${r.toFixed(2).padStart(5, '0')}]`; };
+    t.lyrics = ls.map((l) => `${st(l.t!)} ${l.text}`).join('\n');
+    this.setNote(t.id, 'Synced by hand ✓'); this.touch(); this.tap.set(null);
   }
 
   v = (e: Event) => (e.target as HTMLInputElement).value;
@@ -287,6 +419,7 @@ export class Admin {
       const id = Math.random().toString(36).slice(2, 10);
       this.pending.set(id, out); this.previews.set(id, URL.createObjectURL(out));
       obj[field] = 'pending:' + id; this.touch();
+      if (field === 'audio' && obj.lyrics?.trim() && !this.isSynced(obj.lyrics)) setTimeout(() => this.autoSync(obj), 0);
     } catch (er: any) { alert(er.message || String(er)); }
     finally { this.setBusy(key, null); this.rev.update((n) => n + 1); }
   }

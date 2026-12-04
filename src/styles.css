@@ -682,3 +682,36 @@ html { background: var(--black); }
 .bar b { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 4px rgba(var(--red-rgb), 0.35); scale: 0; transition: scale 0.15s; pointer-events: none; }
 .bar:hover b, .bar.dragging b, .bar:focus-visible b { scale: 1; }
 .bar:hover, .bar.dragging { height: 6px; }
+
+/* ---------- admin: lyrics sync ---------- */
+.lsync { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: -4px; }
+.lsync-state { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.lsync-state.on { color: #7fd99a; }
+.lsync-note { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.lsync-prog { flex: 1 1 100%; height: 4px; border-radius: 4px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.lsync-prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--red), #ff9a6a); transition: width 0.4s; }
+.lsync > small { color: var(--muted); font-size: 12px; }
+.tap-scrim { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.tap { position: fixed; z-index: 91; inset: 5vh max(16px, calc(50vw - 380px)); display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 22px; background: rgba(20,20,20,0.92); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 40px 100px -20px #000; outline: none; }
+.tap-h { display: flex; align-items: center; gap: 10px; }
+.tap-h > div { margin-right: auto; min-width: 0; } .tap-h h2 { font-size: 18px; } .tap-h small { color: var(--muted); }
+.tap-player { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tap-player input { flex: 1; accent-color: var(--red); }
+.tap-pp { width: 40px; height: 40px; border-radius: 50%; background: var(--text); color: var(--black); font-size: 13px; flex: none; }
+.tap-lines { flex: 1; overflow-y: auto; list-style: none; border-radius: 14px; background: rgba(0,0,0,0.3); padding: 6px; scroll-padding: 40%; }
+.tap-lines li { display: flex; gap: 14px; padding: 9px 12px; border-radius: 10px; cursor: pointer; color: rgba(242,239,235,0.55); transition: background 0.15s, color 0.15s; }
+.tap-lines li:hover { background: rgba(255,255,255,0.05); }
+.tap-lines li.live { color: var(--text); }
+.tap-lines li.cur { background: rgba(var(--red-rgb), 0.22); color: #fff; box-shadow: inset 3px 0 0 var(--red); }
+.tap-lines li.tag .tap-tx { font-style: italic; opacity: 0.8; }
+.tap-ts { flex: none; width: 58px; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); padding-top: 2px; }
+.tap-tx { font-size: 15px; line-height: 1.4; }
+.tap-f { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.tap-btn { order: 0; flex: 1 1 260px; max-width: 380px; height: 58px; border-radius: 16px; background: var(--red); color: #fff; font-weight: 700; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 10px 30px -10px rgba(var(--red-rgb), 0.8); }
+.tap-btn small { font-weight: 500; font-size: 11px; opacity: 0.75; }
+.tap-btn:active { transform: scale(0.98); } .tap-btn:disabled { background: #2b5a3a; box-shadow: none; }
+.tap-help { text-align: center; font-size: 12px; margin: 0; }
+@media (max-width: 640px) {
+  .tap { inset: 0; border-radius: 0; padding: 14px 12px max(14px, env(safe-area-inset-bottom)); }
+  .tap-btn { order: -1; flex-basis: 100%; max-width: none; }
+}
