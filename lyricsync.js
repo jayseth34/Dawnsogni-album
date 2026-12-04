@@ -55,18 +55,30 @@
       else if (b === 1) i--; else j--;
     }
 
-    // line start = first matched word, pulled back by the words sung before it
+    // line start: median of the starts implied by its *confidently* heard words
     const firstIdx = new Map(); L.forEach((x, i) => { if (!firstIdx.has(x.li)) firstIdx.set(x.li, i); });
     let matched = 0;
+    const anchors = [];
     lines.forEach((ln, li) => {
       if (!ln.words.length) return;
-      const s = firstIdx.get(li);
+      const s0 = firstIdx.get(li), est = [];
       for (let k = 0; k < ln.words.length; k++) {
-        const j = match[s + k]; if (j < 0) continue;
-        ln.t = Math.max(0, W[j].t - k * 0.28); break;
+        const j = match[s0 + k]; if (j < 0) continue; matched++;
+        const w = ln.words[k], q = sim(w, W[j].w);
+        if ((w.length >= 3 && q >= 0.75) || (w.length >= 2 && q === 1 && ln.words.length <= 3)) est.push(Math.max(0, W[j].t - k * 0.3));
       }
-      for (let k = 0; k < ln.words.length; k++) if (match[s + k] >= 0) matched++;
+      if (est.length) { est.sort((x, y) => x - y); anchors.push({ li, t: est[Math.floor(est.length / 2)], n: est.length }); }
     });
+    // keep the largest set of anchors that move forward in time (drops misheard outliers)
+    const keep = new Set();
+    if (anchors.length) {
+      const len = anchors.map(() => 1), prv = anchors.map(() => -1);
+      for (let i = 0; i < anchors.length; i++) for (let j = 0; j < i; j++)
+        if (anchors[j].t + 0.4 * (firstIdx.get(anchors[i].li) - firstIdx.get(anchors[j].li) > 0 ? 1 : 0) <= anchors[i].t && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prv[i] = j; }
+      let best = 0; len.forEach((v, i) => { if (v > len[best]) best = i; });
+      for (let i = best; i >= 0; i = prv[i]) keep.add(i);
+    }
+    anchors.forEach((a, i) => { if (keep.has(i)) lines[a.li].t = a.t; });
 
     // interpolate lines without anchors (by lyric word position)
     const content = lines.map((l, i) => ({ l, i })).filter((x) => x.l.words.length);
@@ -106,12 +118,15 @@
   // phones / low-memory devices get the small model
   const small = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.deviceMemory && navigator.deviceMemory <= 4) || window.innerWidth < 760;
 
+  let cur = null;
+  function cancel() { if (cur) { cur.w.terminate(); cur.fail(new Error('Cancelled')); cur = null; } }
   function listen(audio, onProgress) {
     return new Promise((ok, fail) => {
       let w;
       try { w = new Worker('lyricsync-worker.js', { type: 'module' }); }
       catch (e) { fail(new Error('This browser cannot run the AI. Use Chrome or Edge on a computer, or Tap to sync.')); return; }
-      const end = (fn, v) => { w.terminate(); fn(v); }; // terminate frees the model's memory
+      cur = { w, fail };
+      const end = (fn, v) => { w.terminate(); cur = null; fn(v); }; // terminate frees the model's memory
       w.onmessage = ({ data }) => {
         if (data.type === 'progress') onProgress && onProgress(data.p, data.m);
         else if (data.type === 'done') end(ok, data.words);
@@ -133,5 +148,5 @@
     return out;
   }
 
-  window.DSLyricSync = { auto, align, stamp };
+  window.DSLyricSync = { auto, align, stamp, cancel };
 })();

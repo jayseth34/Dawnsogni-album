@@ -10,8 +10,11 @@ const SR = 16000, WIN = 30, HOP = 27; // 30 s windows, 3 s overlap
 self.onmessage = async ({ data }) => {
   const post = (p, m) => self.postMessage({ type: 'progress', p, m });
   try {
-    const ids = data.small ? ['onnx-community/whisper-tiny_timestamped', 'Xenova/whisper-tiny']
-                           : ['onnx-community/whisper-base_timestamped', 'Xenova/whisper-base', 'Xenova/whisper-tiny'];
+    // graphics card (WebGPU) is ~10x faster; otherwise the small model keeps CPU time reasonable
+    const gpu = !data.small && self.navigator && navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null));
+    const tries = [];
+    if (gpu) tries.push(['onnx-community/whisper-base_timestamped', { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } }]);
+    tries.push(['onnx-community/whisper-tiny_timestamped', { device: 'wasm', dtype: 'q8' }], ['Xenova/whisper-tiny', { device: 'wasm', dtype: 'q8' }]);
     const files = new Map();
     const progress_callback = (x) => {
       if (x.status === 'progress' && x.total) {
@@ -20,8 +23,8 @@ self.onmessage = async ({ data }) => {
       }
     };
     let asr = null, err;
-    for (const id of ids) {
-      try { asr = await pipeline('automatic-speech-recognition', id, { dtype: 'q8', device: 'wasm', progress_callback }); break; }
+    for (const [id, opt] of tries) {
+      try { asr = await pipeline('automatic-speech-recognition', id, { ...opt, progress_callback }); break; }
       catch (e) { err = e; }
     }
     if (!asr) throw new Error('Could not load the AI model (' + (err && err.message || err) + ')');
