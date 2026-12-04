@@ -419,7 +419,7 @@ export class Admin {
       const id = Math.random().toString(36).slice(2, 10);
       this.pending.set(id, out); this.previews.set(id, URL.createObjectURL(out));
       obj[field] = 'pending:' + id; this.touch();
-      if (field === 'audio' && obj.lyrics?.trim() && !this.isSynced(obj.lyrics)) setTimeout(() => this.autoSync(obj), 0);
+      if (field === 'audio' && obj.lyrics?.trim() && !this.isSynced(obj.lyrics) && !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) setTimeout(() => this.autoSync(obj), 0);
     } catch (er: any) { alert(er.message || String(er)); }
     finally { this.setBusy(key, null); this.rev.update((n) => n + 1); }
   }

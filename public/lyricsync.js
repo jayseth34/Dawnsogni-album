@@ -1,5 +1,5 @@
 /* DAWN SOGNI — automatic lyric sync (runs in the admin's browser).
- * 1. Whisper (transformers.js) listens to the song and returns words with timestamps.
+ * 1. Whisper (transformers.js, in lyricsync-worker.js) listens in 30 s pieces and returns words with timestamps.
  * 2. The admin's own lyrics are aligned to those words (fuzzy, in order), so every
  *    lyric line gets the time its first word is sung. Lines the AI missed are
  *    interpolated between their neighbours.
@@ -7,10 +7,7 @@
  * window.DSLyricSync.align(lyrics, words)          -> same (pure, testable)
  */
 (function () {
-  const TFJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-  const MODELS = ['onnx-community/whisper-base_timestamped', 'Xenova/whisper-base'];
   const TS = /^\s*\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]\s?/;
-  let asr = null;
 
   const norm = (w) => String(w).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
   const stamp = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return `[${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}]`; };
@@ -95,7 +92,7 @@
     onProgress && onProgress(0.02, 'Reading audio');
     const buf = await (await fetch(src)).arrayBuffer();
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const dec = await ctx.decodeAudioData(buf); ctx.close && ctx.close();
+    let dec; try { dec = await ctx.decodeAudioData(buf); } finally { ctx.close && ctx.close(); }
     const off = new OfflineAudioContext(1, Math.ceil(dec.duration * 16000), 16000);
     const s = off.createBufferSource(); s.buffer = dec;
     // keep the vocal range, tame kick/bass and hats so Whisper hears the voice
@@ -103,55 +100,34 @@
     const lp = off.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000;
     s.connect(hp); hp.connect(lp); lp.connect(off.destination); s.start();
     const out = await off.startRendering();
-    return out.getChannelData(0);
+    return new Float32Array(out.getChannelData(0));
   }
 
-  async function load(onProgress) {
-    if (asr) return asr;
-    onProgress && onProgress(0.05, 'Loading AI model (first time ~80 MB)');
-    const T = await import(TFJS);
-    T.env.allowLocalModels = false;
-    const gpu = !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null)));
-    const files = new Map();
-    const progress_callback = (p) => {
-      if (p.status === 'progress' && p.total) {
-        files.set(p.file, [p.loaded, p.total]);
-        let a = 0, b = 0; files.forEach(([x, y]) => { a += x; b += y; });
-        onProgress && onProgress(0.05 + 0.35 * (a / b), `Downloading AI model ${(a / 1048576).toFixed(0)}/${(b / 1048576).toFixed(0)} MB`);
-      }
-    };
-    let err;
-    for (const id of MODELS) {
-      for (const opt of gpu ? [{ device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } }, { dtype: 'q8' }] : [{ dtype: 'q8' }]) {
-        try { asr = await T.pipeline('automatic-speech-recognition', id, { ...opt, progress_callback }); return asr; }
-        catch (e) { err = e; console.warn('[lyricsync]', id, opt, e); }
-      }
-    }
-    throw new Error('Could not load the AI model: ' + (err && err.message || err));
+  // phones / low-memory devices get the small model
+  const small = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.deviceMemory && navigator.deviceMemory <= 4) || window.innerWidth < 760;
+
+  function listen(audio, onProgress) {
+    return new Promise((ok, fail) => {
+      let w;
+      try { w = new Worker('lyricsync-worker.js', { type: 'module' }); }
+      catch (e) { fail(new Error('This browser cannot run the AI. Use Chrome or Edge on a computer, or Tap to sync.')); return; }
+      const end = (fn, v) => { w.terminate(); fn(v); }; // terminate frees the model's memory
+      w.onmessage = ({ data }) => {
+        if (data.type === 'progress') onProgress && onProgress(data.p, data.m);
+        else if (data.type === 'done') end(ok, data.words);
+        else end(fail, new Error(data.message));
+      };
+      w.onerror = (e) => { e.preventDefault && e.preventDefault(); end(fail, new Error(e.message || 'The AI stopped (the device may be low on memory).')); };
+      w.postMessage({ audio, small: small() }, [audio.buffer]);
+    });
   }
 
   async function auto(src, lyrics, onProgress) {
     if (!String(lyrics || '').trim()) throw new Error('Add the lyrics first.');
     const audio = await pcm16k(src, onProgress);
-    const p = await load(onProgress);
-    onProgress && onProgress(0.45, 'Listening to the song');
-    const secs = audio.length / 16000;
-    let tick = setInterval(() => { if (onProgress) { tick.p = Math.min(0.95, (tick.p || 0.45) + 0.5 / Math.max(10, secs / 2)); onProgress(tick.p, 'Listening to the song'); } }, 1000);
-    let words = [];
-    try {
-      try {
-        const r = await p(audio, { return_timestamps: 'word', chunk_length_s: 30, stride_length_s: 5 });
-        words = (r.chunks || []).map((c) => ({ w: c.text, t: c.timestamp[0] }));
-      } catch (e) {
-        console.warn('[lyricsync] word timestamps failed, using segments', e);
-        const r = await p(audio, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
-        (r.chunks || []).forEach((c) => {
-          const ws = String(c.text).trim().split(/\s+/).filter(Boolean), a = c.timestamp[0] || 0, b = c.timestamp[1] ?? a + ws.length * 0.35;
-          ws.forEach((w, i) => words.push({ w, t: a + ((b - a) * i) / Math.max(1, ws.length) }));
-        });
-      }
-    } finally { clearInterval(tick); }
-    onProgress && onProgress(0.97, 'Matching your lyrics');
+    onProgress && onProgress(0.05, 'Starting AI');
+    const words = await listen(audio, onProgress);
+    onProgress && onProgress(0.99, 'Matching your lyrics');
     const out = align(lyrics, words);
     onProgress && onProgress(1, 'Done');
     return out;
