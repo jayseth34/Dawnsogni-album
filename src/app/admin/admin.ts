@@ -151,7 +151,7 @@ const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art,
                   <label>Lyrics <small class="hint">— paste plain lyrics, then sync them to the song</small><textarea rows="8" [value]="t.lyrics || ''" (input)="t.lyrics = v($event); touch()"></textarea></label>
                   <div class="lsync">
                     @if (lsync().get(t.id); as st) {
-                      <div class="lsync-prog"><i [style.width.%]="st.p * 100"></i></div><small>{{ st.m }}</small>
+                      <div class="lsync-prog"><i [style.width.%]="st.p * 100"></i></div><small>{{ st.m }}</small><button type="button" class="abtn ghost xs" (click)="cancelSync()">Cancel</button>
                     } @else {
                       <span class="lsync-state" [class.on]="isSynced(t.lyrics)">{{ isSynced(t.lyrics) ? '● Synced' : '○ Not synced' }}</span>
                       <button type="button" class="abtn ghost sm" [disabled]="!t.audio || !t.lyrics?.trim()" (click)="autoSync(t)">✨ Auto-sync</button>
@@ -238,6 +238,7 @@ export class Admin {
     try { if ((await fetch(u, { method: 'HEAD', cache: 'no-store' })).ok) return u; } catch {}
     return `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${t.audio}`;
   }
+  cancelSync() { (window as any).DSLyricSync?.cancel(); }
   async autoSync(t: Track) {
     const L = (window as any).DSLyricSync; if (!L) { alert('Lyric sync is still loading — try again in a moment.'); return; }
     const set = (p: number, m: string) => { const x = new Map(this.lsync()); x.set(t.id, { p, m }); this.lsync.set(x); };
@@ -248,7 +249,7 @@ export class Admin {
       const pct = Math.round((r.matched / r.total) * 100);
       this.setNote(t.id, pct >= 60 ? `Synced — ${pct}% of words heard clearly. Play it in “Tap to sync / fix” to check.`
         : `Synced, but the AI only heard ${pct}% of the words, so some lines are estimated. Check with “Tap to sync / fix”.`);
-    } catch (e: any) { this.setNote(t.id, 'Auto-sync failed: ' + (e?.message || e) + ' — use “Tap to sync / fix” instead.'); }
+    } catch (e: any) { if (e?.message === 'Cancelled') { this.setNote(t.id, 'Auto-sync cancelled.'); return; } this.setNote(t.id, 'Auto-sync failed: ' + (e?.message || e) + ' — use “Tap to sync / fix” instead.'); }
     finally { const x = new Map(this.lsync()); x.delete(t.id); this.lsync.set(x); this.rev.update((n) => n + 1); }
   }
 
