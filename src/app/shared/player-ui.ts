@@ -49,10 +49,10 @@ import { CommentsService } from '../core/comments.service';
         </div>
       </div>
 
-      <aside class="fp-side">
+      <aside class="fp-side" [class.lyr-c]="tab() === 'lyrics' && hasLyrics() && !lyrOpen()">
         @if (tab() === 'lyrics') {
-          <div class="lyrics-box" #lyr>
-            @if (lyrics().lines.length && c.r.stage !== 'teaser') {
+          <div class="lyrics-box" #lyr [class.collapsed]="hasLyrics() && !lyrOpen()">
+            @if (hasLyrics()) {
               <div [class.synced]="lyrics().synced">
                 @for (l of lyrics().lines; track $index) {
                   @if (l.gap) { <div class="ly-gap"></div> }
@@ -61,6 +61,9 @@ import { CommentsService } from '../core/comments.service';
               </div>
             } @else { <p class="muted">No lyrics for this track yet.</p> }
           </div>
+          @if (hasLyrics()) {
+            <button class="ly-more" (click)="lyrOpen.set(!lyrOpen())" [attr.aria-expanded]="lyrOpen()">{{ lyrOpen() ? 'Show less' : 'Show more' }}</button>
+          }
         } @else if (tab() === 'comments' && cm.enabled()) {
           <div class="fp-cm"><ds-comments [track]="c.t.id" /></div>
         } @else {
@@ -94,19 +97,38 @@ export class PlayerFull {
     const t = this.p.time() + 0.15; let idx = -1; L.lines.forEach((l, i) => { if (l.t !== null && l.t <= t) idx = i; }); return idx;
   });
   upNext = computed(() => this.p.queue().map((id, i) => ({ i, x: this.content.track(id) })).filter((q) => q.i > this.p.index() && q.x) as any[]);
-  private lastScroll = 0;
+  hasLyrics = computed(() => !!this.lyrics().lines.length && this.c()?.r.stage !== 'teaser');
+  lyrOpen = signal(false);
+  private lastScroll = 0; private viewKey = '';
 
   constructor() {
+    // Keep the line being sung in the middle of the lyrics. Jump straight to it when the player opens,
+    // the track changes or the lyrics are expanded/collapsed; glide to it as the song moves on.
     effect(() => {
-      const i = this.line(), box = this.lyr()?.nativeElement; if (i < 0 || !box || !this.p.open()) return;
-      if (Date.now() - this.lastScroll < 2500) return;
-      const el = box.querySelectorAll('.ly')[0] && box.querySelector('.ly.on') as HTMLElement | null;
-      el && box.scrollTo({ top: el.offsetTop - box.clientHeight / 2 + el.clientHeight / 2, behavior: 'smooth' });
+      const i = this.line(), box = this.lyr()?.nativeElement, open = this.p.open();
+      const key = [open, this.c()?.t.id, this.lyrOpen(), !!box].join('|');
+      const fresh = key !== this.viewKey; this.viewKey = key;
+      if (!box || !open) return;
+      if (i < 0) { if (fresh) box.scrollTop = 0; return; }
+      if (!fresh && Date.now() - this.lastScroll < 2500) return;
+      // Wait a frame so a just-rendered or just-resized box has its final layout.
+      requestAnimationFrame(() => this.centerLine(box, fresh));
     });
     addEventListener('keydown', (e) => { if (e.key === 'Escape') this.p.open.set(false); });
     document.addEventListener('wheel', (e) => { if ((e.target as HTMLElement).closest?.('.lyrics-box')) this.lastScroll = Date.now(); }, { passive: true });
     document.addEventListener('touchmove', (e) => { if ((e.target as HTMLElement).closest?.('.lyrics-box')) this.lastScroll = Date.now(); }, { passive: true });
     effect(() => document.body.classList.toggle('fp-open', this.p.open()));
+  }
+  /** Scroll the active line to the centre of whatever actually scrolls: the lyrics box itself, or (expanded, on phones) the whole player. */
+  private centerLine(box: HTMLElement, instant: boolean) {
+    const el = box.querySelector('.ly.on') as HTMLElement | null; if (!el) return;
+    const inner = box.scrollHeight > box.clientHeight + 1;
+    const sc = inner ? box : box.closest('.fp-body') as HTMLElement | null; if (!sc) return;
+    const sr = sc.getBoundingClientRect(), er = el.getBoundingClientRect();
+    // When the whole player scrolls, only follow along if the lyrics are what's on screen.
+    if (!inner && !instant) { const prev = el.previousElementSibling?.getBoundingClientRect() ?? er; if (prev.bottom < sr.top || prev.top > sr.bottom) return; }
+    const top = sc.scrollTop + (er.top - sr.top) - sc.clientHeight / 2 + er.height / 2;
+    sc.scrollTo({ top: Math.max(0, top), behavior: instant ? 'instant' : 'smooth' });
   }
   sc = new Scrubber(this.p);
   jump(t: number) { if (!this.p.isPreview()) this.p.audio.currentTime = t; }

@@ -208,6 +208,8 @@ img { display: block; max-width: 100%; }
 .lyr { border-top: 1px solid var(--line); padding: 12px 0; }
 .lyr summary { cursor: pointer; font-weight: 500; }
 .lyr-body { padding: 14px 0 6px; font-size: 18px; line-height: 1.55; }
+.lyr-body.clamp { max-height: 12.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.lyr .ly-more { margin: 6px 0 2px; }
 .lyr-body .tag { color: var(--muted); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 10px; }
 .lockbox { margin: 30px 0; max-width: 460px; padding: 28px; border-radius: 18px; background: var(--char); box-shadow: inset 0 0 0 1px var(--line); text-align: center; }
 .lockbox .ico svg { width: 34px; height: 34px; color: var(--red); }
@@ -309,6 +311,13 @@ ds-player-mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; }
 .ly { font-size: clamp(22px, 2.2vw, 30px); font-weight: 700; line-height: 1.35; padding: 4px 0; color: rgba(242,239,235,0.9); transition: color 0.35s, transform 0.35s; transform-origin: left center; }
 .ly.tag { font-size: 12px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); padding-top: 18px; }
 .ly-gap { height: 14px; }
+/* Collapsed lyrics: a short window that follows the song, faded at the edges. */
+.fp-side.lyr-c { align-self: center; min-height: 0; }
+.lyrics-box.collapsed { flex: none; height: min(40vh, 340px); padding: min(20vh, 170px) 26px;
+  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
+.lyrics-box.collapsed .ly { font-size: clamp(20px, 2vw, 26px); }
+.ly-more { flex: none; align-self: center; margin: 4px 0 14px; padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--text); background: rgba(242,239,235,0.08); }
+.ly-more:hover { background: rgba(242,239,235,0.14); }
 .synced .ly { color: rgba(242,239,235,0.3); cursor: pointer; }
 .synced .ly.past { color: rgba(242,239,235,0.55); }
 .synced .ly.on { color: #fff; transform: scale(1.03); text-shadow: 0 0 30px rgba(var(--red-rgb), 0.6); }

@@ -72,9 +72,10 @@ import { ViewRelease } from '../core/models';
         <section class="credits"><h3>Lyrics</h3>
           @for (t of lyricTracks(); track t.id) {
             <details class="lyr"><summary>{{ t.title }}</summary>
-              <div class="lyr-body">@for (l of parse(t.lyrics).lines; track $index) {
+              <div class="lyr-body" [class.clamp]="long8(t.lyrics) && !lyrMore().has(t.id)">@for (l of parse(t.lyrics).lines; track $index) {
                 @if (l.gap) { <br /> } @else if (l.tag) { <p class="tag">{{ l.text }}</p> } @else { <p>{{ l.text }}</p> }
-              }</div></details>
+              }</div>
+              @if (long8(t.lyrics)) { <button class="ly-more" (click)="toggleLyr(t.id)">{{ lyrMore().has(t.id) ? 'Show less' : 'Show more' }}</button> }</details>
           }
         </section>
       }
@@ -110,6 +111,9 @@ export class Album {
   lyricTracks = computed(() => (this.r()?.tracks || []).filter((t) => t.lyrics?.trim()));
   more = computed(() => this.content.out().filter((x) => x.id !== this.id()).slice(0, 8));
   highlight = signal('');
+  lyrMore = signal(new Set<string>());
+  long8 = (txt?: string) => parseLyrics(txt).lines.length > 8;
+  toggleLyr(id: string) { const s = new Set(this.lyrMore()); s.has(id) ? s.delete(id) : s.add(id); this.lyrMore.set(s); }
   badCode = signal(false);
   parse = parseLyrics; long = fmtLong;
 
