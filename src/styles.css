@@ -174,6 +174,26 @@ img { display: block; max-width: 100%; }
 .chips button:hover { color: var(--text); }
 .chips button.on { background: var(--text); color: var(--black); }
 
+/* Library sections: icon tiles with counts (6 across, 3 across on phones). */
+.lib-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 28px; }
+.lib-tab { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; padding: 12px 12px 11px; border-radius: 14px; text-align: left;
+  background: rgba(21, 21, 21, 0.6); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px var(--line);
+  transition: background 0.2s, box-shadow 0.2s, transform 0.15s; }
+.lib-tab:hover { background: rgba(38, 38, 38, 0.7); }
+.lib-tab:active { transform: scale(0.97); }
+.lt-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 9px; background: rgba(242, 239, 235, 0.07); color: var(--muted); transition: 0.2s; }
+.lt-ico .ico svg { width: 17px; height: 17px; }
+.lib-tab b { width: 100%; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-tab small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lib-tab.on { background: linear-gradient(150deg, rgba(var(--red-rgb), 0.3), rgba(84, 21, 29, 0.28));
+  box-shadow: inset 0 0 0 1px rgba(var(--red-rgb), 0.65), 0 12px 30px -14px rgba(var(--red-rgb), 0.8); }
+.lib-tab.on .lt-ico { background: var(--red); color: #fff; box-shadow: 0 6px 16px -6px rgba(var(--red-rgb), 0.9); }
+.lib-tab.on small { color: rgba(242, 239, 235, 0.75); }
+@media (max-width: 760px) {
+  .lib-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 22px; }
+  .lib-tab { padding: 11px 11px 10px; }
+}
+
 /* ---------- releases ---------- */
 .rel-ann { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); padding: clamp(16px, 2.5vw, 28px); margin-bottom: 20px; border-radius: 20px; background: linear-gradient(135deg, rgba(84,21,29,0.45), rgba(21,21,21,0.9) 60%); box-shadow: inset 0 0 0 1px var(--line); }
 .rel-ann-art { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px -20px rgba(0,0,0,0.9); }

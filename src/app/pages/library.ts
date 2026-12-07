@@ -7,13 +7,17 @@ import { PlayerService } from '../core/player.service';
 import { UiService } from '../core/ui.service';
 import { Art, Ico, ReleaseCard, TrackRow } from '../shared/shared';
 
-const TABS = [['liked', 'Liked tracks'], ['albums', 'Saved albums'], ['playlists', 'Playlists'], ['recent', 'Recently played'], ['downloads', 'Downloads'], ['history', 'History']] as const;
+const TABS = [['liked', 'Liked', 'heart'], ['albums', 'Albums', 'disc'], ['playlists', 'Playlists', 'lib'], ['recent', 'Recent', 'queue'], ['downloads', 'Downloads', 'dl'], ['history', 'History', 'clock']] as const;
 
 @Component({
   selector: 'ds-library', standalone: true, imports: [DatePipe, Art, Ico, ReleaseCard, TrackRow],
   template: `
   <header class="page-head"><p class="kicker">Your collection</p><h1 class="goth">Library</h1></header>
-  <div class="chips">@for (t of tabs; track t[0]) { <button [class.on]="active() === t[0]" (click)="go(t[0])">{{ t[1] }}</button> }</div>
+  <nav class="lib-tabs" aria-label="Library sections">@for (t of tabs; track t[0]) {
+    <button class="lib-tab" [class.on]="active() === t[0]" [attr.aria-current]="active() === t[0] ? 'page' : null" (click)="go(t[0])">
+      <span class="lt-ico"><ds-ico [name]="t[2]" /></span><b>{{ t[1] }}</b><small>{{ counts()[t[0]] }}</small>
+    </button>
+  }</nav>
 
   @switch (active()) {
     @case ('liked') {
@@ -84,6 +88,10 @@ export class Library {
   history = computed(() => this.lib.history().slice(0, 200).map((h) => ({ at: h.at, x: this.content.track(h.trackId) })).filter((h) => !!h.x) as any[]);
   pl = computed(() => this.lib.playlists().find((p) => p.id === this.playlist()) || null);
   plTracks = computed(() => this.resolve(this.pl()?.trackIds || [])); plIds = computed(() => this.plTracks().map((x) => x.t.id));
+  counts = computed<Record<string, number>>(() => ({
+    liked: this.liked().length, albums: this.savedReleases().length, playlists: this.lib.playlists().length,
+    recent: this.recent().length, downloads: this.downloads().length, history: this.lib.history().length,
+  }));
   covers = (ids: string[]) => { const c = this.resolve(ids).map((x) => x.r.displayCover); return (c.length ? c : ['']).slice(0, 4); };
 
   go(t: string) { this.router.navigate(['/library'], { queryParams: { tab: t } }); }
