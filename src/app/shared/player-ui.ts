@@ -118,6 +118,40 @@ export class PlayerFull {
     document.addEventListener('wheel', (e) => { if ((e.target as HTMLElement).closest?.('.lyrics-box')) this.lastScroll = Date.now(); }, { passive: true });
     document.addEventListener('touchmove', (e) => { if ((e.target as HTMLElement).closest?.('.lyrics-box')) this.lastScroll = Date.now(); }, { passive: true });
     effect(() => document.body.classList.toggle('fp-open', this.p.open()));
+    // Swipe down (from the top) to close the player, instead of the browser's pull-to-refresh.
+    document.addEventListener('touchstart', (e) => this.pullStart(e), { passive: true });
+    document.addEventListener('touchmove', (e) => this.pullMove(e), { passive: false });
+    document.addEventListener('touchend', () => this.pullEnd(), { passive: true });
+    document.addEventListener('touchcancel', () => this.pullEnd(true), { passive: true });
+  }
+  private pull: { fp: HTMLElement; x0: number; y0: number; t0: number; dy: number; on: boolean } | null = null;
+  private pullStart(e: TouchEvent) {
+    this.pull = null;
+    const t = e.target as HTMLElement | null, fp = t?.closest?.('.fp') as HTMLElement | null;
+    if (!fp || !this.p.open() || e.touches.length > 1) return;
+    if (t!.closest('.wave, .bar, input, textarea, select, [contenteditable]')) return;
+    // Only when everything under the finger is scrolled to the top; otherwise a swipe down just scrolls up.
+    for (let n: HTMLElement | null = t; n && n !== fp; n = n.parentElement) if (n.scrollTop > 0) return;
+    this.pull = { fp, x0: e.touches[0].clientX, y0: e.touches[0].clientY, t0: Date.now(), dy: 0, on: false };
+  }
+  private pullMove(e: TouchEvent) {
+    const d = this.pull; if (!d) return;
+    const dy = e.touches[0].clientY - d.y0, dx = e.touches[0].clientX - d.x0;
+    if (!d.on) {
+      if (dy < 0 || Math.abs(dx) > Math.abs(dy)) { if (Math.abs(dy) > 6 || Math.abs(dx) > 6) this.pull = null; return; }
+      e.preventDefault(); // stops pull-to-refresh before it starts
+      if (dy < 8) return;
+      d.on = true; d.fp.style.transition = 'none';
+    }
+    e.preventDefault();
+    d.dy = Math.max(0, dy);
+    d.fp.style.transform = `translateY(${d.dy}px)`;
+  }
+  private pullEnd(cancel = false) {
+    const d = this.pull; this.pull = null; if (!d?.on) return;
+    d.fp.style.transition = ''; d.fp.style.transform = '';
+    const speed = d.dy / Math.max(1, Date.now() - d.t0); // px per ms
+    if (!cancel && (d.dy > 120 || (d.dy > 40 && speed > 0.6))) this.p.open.set(false);
   }
   /** Scroll the active line to the centre of whatever actually scrolls: the lyrics box itself, or (expanded, on phones) the whole player. */
   private centerLine(box: HTMLElement, instant: boolean) {
