@@ -26,7 +26,7 @@ const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases'
         }
       </nav>
       <div class="top-r">
-        @if (content.raw().shopUrl) { <a class="btn ghost sm" [href]="content.raw().shopUrl" target="_blank" rel="noopener">Shop</a> }
+        @if (content.raw().shopUrl) { <a class="shop" [href]="content.raw().shopUrl" target="_blank" rel="noopener" aria-label="Shop"><ds-ico name="bag" /><span>Shop</span></a> }
         <a routerLink="/profile" class="me" aria-label="Profile">
           @if (lib.profile().avatar) { <img [src]="lib.profile().avatar" alt="" /> } @else { <ds-ico name="user" /> }
         </a>
