@@ -1,10 +1,13 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ContentService, rawUrl } from './content.service';
 import { LibraryService } from './library.service';
 import { Track, ViewRelease } from './models';
 
 export const PREVIEW_SECONDS = 30;
 export type Repeat = 'off' | 'all' | 'one';
+/** Where the player is saved so a page refresh can pick the song back up. */
+const SAVE_KEY = 'ds.player';
+interface Saved { queue: string[]; index: number; time: number; playing: boolean; shuffle: boolean; repeat: Repeat; at: number; }
 
 @Injectable({ providedIn: 'root' })
 export class PlayerService {
@@ -30,23 +33,37 @@ export class PlayerService {
   readonly pos = computed(() => Math.max(0, this.time() - this.start()));
   readonly progress = computed(() => (this.length() ? Math.min(1, this.pos() / this.length()) : 0));
 
-  private lastTick = 0;
+  private lastTick = 0; private lastSave = 0; private resumeAt: number | null = null; private wantPlay = false; private restoring = false;
   private peakCache: Record<string, number[]> = {};
 
   constructor() {
     const a = this.audio; a.preload = 'auto';
-    a.addEventListener('play', () => this.playing.set(true));
-    a.addEventListener('pause', () => this.playing.set(false));
-    a.addEventListener('loadedmetadata', () => { this.duration.set(a.duration || 0); if (this.start()) a.currentTime = this.start(); });
+    a.addEventListener('play', () => { this.playing.set(true); this.save(); });
+    a.addEventListener('pause', () => { this.playing.set(false); this.save(); });
+    a.addEventListener('loadedmetadata', () => {
+      this.duration.set(a.duration || 0);
+      if (this.resumeAt !== null) { a.currentTime = this.resumeAt; this.time.set(this.resumeAt); this.resumeAt = null; }
+      else if (this.start()) a.currentTime = this.start();
+    });
     a.addEventListener('timeupdate', () => {
       this.time.set(a.currentTime);
       const c = this.current(); const now = performance.now();
       if (c && !a.paused && this.lastTick) this.lib.addTime(c.t.id, Math.min(2, (now - this.lastTick) / 1000));
       this.lastTick = now;
+      if (now - this.lastSave > 1000) this.save();
       if (this.isPreview() && a.currentTime >= this.start() + this.length()) this.ended();
     });
     a.addEventListener('ended', () => this.ended());
-    a.addEventListener('error', () => { const alt = !a.dataset['raw'] && rawUrl(a.src); if (alt) { a.dataset['raw'] = '1'; a.src = alt; a.play().catch(() => {}); } });
+    a.addEventListener('error', () => {
+      const alt = !a.dataset['raw'] && rawUrl(a.src); if (!alt) return;
+      a.dataset['raw'] = '1'; a.src = alt;
+      if (this.wantPlay) a.play().catch(() => { if (this.restoring) this.playOnFirstTap(); });
+    });
+    addEventListener('pagehide', () => this.save());
+    // Pick the song back up after a refresh, once the release data is in.
+    let restored = false;
+    effect(() => { if (this.content.loaded() && !restored) { restored = true; this.restore(); } });
+    effect(() => { this.queue(); this.index(); this.shuffle(); this.repeat(); untracked(() => this.save()); });
     if ('mediaSession' in navigator) {
       navigator.mediaSession.setActionHandler('play', () => a.play());
       navigator.mediaSession.setActionHandler('pause', () => a.pause());
@@ -97,15 +114,46 @@ export class PlayerService {
     if (this.lib.prefs().autoplay) this.next(); else this.audio.pause();
   }
 
-  private async load(i: number) {
+  private save() {
+    this.lastSave = performance.now();
+    if (!this.restoredOnce) return; // don't overwrite the saved song before it has been restored
+    const s: Saved = { queue: this.queue(), index: this.index(), time: this.audio.currentTime || this.time(), playing: !this.audio.paused,
+      shuffle: this.shuffle(), repeat: this.repeat(), at: Date.now() };
+    try { s.queue.length ? localStorage.setItem(SAVE_KEY, JSON.stringify(s)) : localStorage.removeItem(SAVE_KEY); } catch {}
+  }
+  private restoredOnce = false;
+  private restore() {
+    let s: Saved | null = null;
+    try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch {}
+    this.restoredOnce = true;
+    if (!s?.queue?.length) return;
+    const ids = s.queue.filter((id) => this.content.track(id) && !this.content.isLocked(this.content.track(id)!.r));
+    const curId = s.queue[s.index], i = ids.indexOf(curId);
+    if (i < 0) return;
+    this.queue.set(ids); this.shuffle.set(!!s.shuffle); this.repeat.set(s.repeat || 'off');
+    // Keep playing only if it was playing a moment ago (a refresh), not when coming back hours later.
+    const resume = s.playing && Date.now() - s.at < 30 * 60 * 1000;
+    this.load(i, { at: s.time || 0, play: resume, log: false });
+  }
+  /** Browsers may block sound until the page is tapped: start on the first tap/key instead. */
+  private playOnFirstTap() {
+    const go = () => { off(); if (this.audio.paused && this.current()) this.audio.play().catch(() => {}); };
+    const off = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); this.audio.removeEventListener('play', off); };
+    addEventListener('pointerdown', go, true); addEventListener('keydown', go, true); this.audio.addEventListener('play', off);
+  }
+
+  private async load(i: number, opt: { at?: number; play?: boolean; log?: boolean } = {}) {
+    const { at = 0, play = true, log = true } = opt;
     this.index.set(i);
     const c = this.current(); if (!c) return;
     const a = this.audio; delete a.dataset['raw'];
-    this.time.set(0); this.duration.set(c.t.duration || 0); this.lastTick = 0;
+    this.time.set(at); this.duration.set(c.t.duration || 0); this.lastTick = 0;
+    this.resumeAt = at > 0 ? at : null;
     const offline = this.lib.downloaded().includes(c.t.id) ? await this.lib.offlineUrl(c.t.audio) : null;
     a.src = offline || c.t.audio;
-    a.play().catch(() => {});
-    this.lib.logPlay(c.t.id);
+    this.wantPlay = play; this.restoring = !log;
+    if (play) a.play().catch(() => { if (!log) this.playOnFirstTap(); });
+    if (log) this.lib.logPlay(c.t.id);
     this.loadPeaks(c.t);
     if ('mediaSession' in navigator) {
       const cover = c.r.displayCover;
