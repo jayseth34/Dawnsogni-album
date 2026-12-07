@@ -57,7 +57,7 @@ import { Art, Countdown, Ico, ReleaseCard, Status, TrackRow } from '../shared/sh
     <section class="shelf"><header><h3>Recently played</h3><a routerLink="/library" [queryParams]="{ tab: 'recent' }">History</a></header>
       <div class="cards">@for (x of recent(); track x.t.id) {
         <button class="tcard" (click)="player.playList(recentIds(), x.t.id)">
-          <div class="rcard-art"><ds-art [src]="x.r.displayCover" /><span class="fab"><ds-ico [name]="player.isCurrent(x.t.id) && player.playing() ? 'pause' : 'play'" /></span></div>
+          <div class="rcard-art"><ds-art [src]="content.art(x.t, x.r)" /><span class="fab"><ds-ico [name]="player.isCurrent(x.t.id) && player.playing() ? 'pause' : 'play'" /></span></div>
           <p class="rcard-t">{{ content.title(x.t, x.r) }}</p><p class="rcard-s">{{ x.r.displayTitle }}</p>
         </button>
       }</div></section>

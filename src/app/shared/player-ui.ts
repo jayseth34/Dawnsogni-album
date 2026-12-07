@@ -14,7 +14,7 @@ import { CommentsService } from '../core/comments.service';
   template: `
   @if (c(); as c) {
   <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" role="dialog" aria-label="Now playing">
-    <div class="fp-bg"><ds-art [src]="c.r.displayCover" /></div>
+    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" /></div>
     <header class="fp-top">
       <button class="icon-btn" (click)="p.open.set(false)" aria-label="Close player"><ds-ico name="down" /></button>
       <div class="fp-from"><small>Playing from {{ c.r.type }}</small><b (click)="goAlbum()">{{ c.r.displayTitle }}</b></div>
@@ -23,7 +23,7 @@ import { CommentsService } from '../core/comments.service';
 
     <div class="fp-body">
       <div class="fp-main">
-        <div class="fp-art"><ds-art [src]="c.r.displayCover" [alt]="c.r.displayTitle" /></div>
+        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" /></div>
         <div class="fp-title">
           <div><h2>{{ content.title(c.t, c.r) }}@if (c.t.explicit) { <span class="exp">E</span> }</h2><p>{{ content.raw().artist.name }}@if (p.isPreview()) { <span class="pv">30s preview</span> }</p></div>
           <button class="icon-btn lg like" [class.on]="lib.isLiked(c.t.id)" (click)="like()" aria-label="Like"><ds-ico [name]="lib.isLiked(c.t.id) ? 'heart' : 'heartO'" /></button>
@@ -69,11 +69,11 @@ import { CommentsService } from '../core/comments.service';
         } @else {
           <div class="queue">
             <h4>Now playing</h4>
-            <div class="q-row on"><ds-art [src]="c.r.displayCover" /><div><b>{{ content.title(c.t, c.r) }}</b><small>{{ c.r.displayTitle }}</small></div></div>
+            <div class="q-row on"><ds-art [src]="content.art(c.t, c.r)" /><div><b>{{ content.title(c.t, c.r) }}</b><small>{{ c.r.displayTitle }}</small></div></div>
             @if (upNext().length) { <h4>Up next</h4> }
             @for (q of upNext(); track q.i) {
               <div class="q-row">
-                <ds-art [src]="q.x.r.displayCover" /><div (click)="p.jump(q.i)"><b>{{ content.title(q.x.t, q.x.r) }}</b><small>{{ q.x.r.displayTitle }}</small></div>
+                <ds-art [src]="content.art(q.x.t, q.x.r)" /><div (click)="p.jump(q.i)"><b>{{ content.title(q.x.t, q.x.r) }}</b><small>{{ q.x.r.displayTitle }}</small></div>
                 <button class="icon-btn sm" (click)="p.move(q.i, -1)" aria-label="Move up">↑</button>
                 <button class="icon-btn sm" (click)="p.move(q.i, 1)" aria-label="Move down">↓</button>
                 <button class="icon-btn sm" (click)="p.removeAt(q.i)" aria-label="Remove"><ds-ico name="close" /></button>
@@ -175,9 +175,13 @@ export class PlayerFull {
   selector: 'ds-player-mini', standalone: true, imports: [Art, Ico],
   template: `
   @if (c(); as c) {
+    @if (p.held()) {
+      <!-- The tap itself resumes the song (PlayerService listens for the first tap); this only says so. -->
+      <button class="resume-pill" (click)="$event.stopPropagation()"><ds-ico name="play" />Tap to keep listening<small>{{ fmt(sc.time()) }}</small></button>
+    }
     <div class="mini" (click)="p.open.set(true)">
       <div class="mini-prog"><i [style.width.%]="p.progress() * 100"></i></div>
-      <ds-art class="mini-art" [src]="c.r.displayCover" />
+      <ds-art class="mini-art" [src]="content.art(c.t, c.r)" />
       <div class="mini-t"><b>{{ content.title(c.t, c.r) }}</b><small>{{ content.raw().artist.name }}@if (p.isPreview()) { · preview }</small></div>
       <div class="mini-seek" (click)="$event.stopPropagation()">
         <span>{{ fmt(sc.time()) }}</span>

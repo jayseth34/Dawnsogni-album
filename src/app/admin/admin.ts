@@ -128,7 +128,7 @@ const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art,
             <p class="hint small">Drag order with ↑ ↓. Audio is compressed automatically (a video dropped in becomes audio). Duration is read from the file.</p>
             @for (t of r.tracks; track t.id; let i = $index) {
               <details class="tcard" [open]="openTrack() === t.id" (toggle)="onToggle($event, t.id)">
-                <summary><span class="tn">{{ i + 1 }}</span><b>{{ t.title || 'Untitled track' }}</b>
+                <summary><span class="tn">{{ i + 1 }}</span>@if (t.cover) { <img class="tthumb" [src]="src(t.cover)" alt="" /> }<b>{{ t.title || 'Untitled track' }}</b>
                   @if (t.explicit) { <span class="exp">E</span> }<small>{{ fmt(t.duration) }}{{ t.audio ? '' : ' · no audio' }}</small>
                   <span class="spacer"></span>
                   <button class="abtn ghost xs" (click)="move(r, i, -1, $event)">↑</button><button class="abtn ghost xs" (click)="move(r, i, 1, $event)">↓</button>
@@ -139,6 +139,11 @@ const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art,
                     <div class="upl-row">@if (t.audio && !busy().has(t.id + '.audio')) { <audio controls preload="none" [src]="src(t.audio)"></audio> }
                       @if (!busy().has(t.id + '.audio')) { <label class="abtn ghost sm">{{ t.audio ? 'Replace' : 'Upload audio' }}<input type="file" accept="audio/*,video/*" hidden (change)="pick($event, t, 'audio')" /></label> }
                       <small>{{ note(t.id + '.audio', t.audio) }}</small></div></div>
+                  <div class="upl"><span>Song image <em class="hint">(optional — shown in the player for this song; the album artwork stays the album's cover)</em></span>
+                    <div class="upl-row">@if (t.cover) { <img [src]="src(t.cover)" alt="" /> } @else if (r.cover) { <img class="fallback" [src]="src(r.cover)" alt="" title="Using the album artwork" /> }
+                      <label class="abtn ghost sm">{{ t.cover ? 'Replace' : 'Upload image' }}<input type="file" accept="image/*" hidden (change)="pick($event, t, 'cover')" /></label>
+                      @if (t.cover) { <button class="abtn ghost sm" (click)="t.cover = ''; touch()">Use album artwork</button> }
+                      <small>{{ t.cover ? note(t.id + '.cover', t.cover) : 'Using the album artwork' }}</small></div></div>
                   <div class="g3">
                     <label class="sw"><input type="checkbox" [checked]="!!t.explicit" (change)="t.explicit = c($event); touch()" /><i></i>Explicit</label>
                     <label class="sw"><input type="checkbox" [checked]="!!t.unlocked" (change)="t.unlocked = c($event); touch()" /><i></i>Out before release (single)</label>
@@ -440,7 +445,7 @@ export class Admin {
     try {
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14), tree: any[] = [];
       const refs: [any, string][] = [];
-      for (const r of this.data.releases) { refs.push([r, 'cover'], [r, 'teaserArt']); r.tracks.forEach((t) => refs.push([t, 'audio'])); }
+      for (const r of this.data.releases) { refs.push([r, 'cover'], [r, 'teaserArt']); r.tracks.forEach((t) => refs.push([t, 'audio'], [t, 'cover'])); }
       for (const [o, k] of refs) {
         const v: string = o[k] || ''; if (!v.startsWith('pending:')) continue;
         const id = v.slice(8), f = this.pending.get(id)!;
@@ -454,7 +459,7 @@ export class Admin {
       }
       const out: SiteContent = JSON.parse(JSON.stringify(this.data));
       const fix = (v?: string) => (v?.startsWith('pending:') ? this.blobs.get(v.slice(8))?.path || '' : v || '');
-      out.releases.forEach((r) => { r.cover = fix(r.cover); r.teaserArt = fix(r.teaserArt); r.tracks.forEach((t) => (t.audio = fix(t.audio))); });
+      out.releases.forEach((r) => { r.cover = fix(r.cover); r.teaserArt = fix(r.teaserArt); r.tracks.forEach((t) => { t.audio = fix(t.audio); t.cover = fix(t.cover) || undefined; }); });
       tree.push({ path: 'content.json', mode: '100644', type: 'blob', sha: await this.blob(b64utf8(JSON.stringify(out, null, 2) + '\n'), 'content.json') });
       const ref = await this.gh(`/git/ref/heads/${BRANCH}`), head = await this.gh(`/git/commits/${ref.object.sha}`);
       const t = await this.gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree }) });

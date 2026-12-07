@@ -60,6 +60,8 @@ export class ContentService {
   release(id: string) { return this.releases().find((r) => r.id === id) || null; }
 
   /** Track titles stay hidden while a release is only a teaser. */
+  /** A song's image: its own picture if it has one, else the album cover (teaser art while in teaser). */
+  art(t: Track, r: ViewRelease) { return r.stage !== 'teaser' && t.cover ? t.cover : r.displayCover; }
   title(t: Track, r: ViewRelease) { return r.stage === 'teaser' ? `Preview ${r.tracks.indexOf(t) + 1}` : t.title; }
 
   /** Can this track be played in full right now? (otherwise a 30s preview) */

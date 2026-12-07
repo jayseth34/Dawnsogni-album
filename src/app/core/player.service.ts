@@ -24,6 +24,8 @@ export class PlayerService {
   readonly repeat = signal<Repeat>('off');
   readonly open = signal(false);                // full-screen player
   readonly peaks = signal<number[]>([]);
+  /** True while a restored song waits for a tap because the browser blocked sound on page load. */
+  readonly held = signal(false);
 
   readonly current = computed(() => { const id = this.queue()[this.index()]; return id ? this.content.track(id) : null; });
   readonly isPreview = computed(() => { const c = this.current(); return !!c && !this.content.isFull(c.t, c.r); });
@@ -137,8 +139,19 @@ export class PlayerService {
   }
   /** Browsers may block sound until the page is tapped: start on the first tap/key instead. */
   private playOnFirstTap() {
-    const go = () => { off(); if (this.audio.paused && this.current()) this.audio.play().catch(() => {}); };
-    const off = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); this.audio.removeEventListener('play', off); };
+    if (this.held()) return;
+    const go = (e: Event) => {
+      off();
+      // A tap on a real control (a play button, a link) does its own job; anywhere else picks the song back up.
+      const t = e.target as HTMLElement | null;
+      const control = t?.closest?.('button, a, input, select, textarea, [role="slider"]') && !t.closest('.resume-pill');
+      if (!control && this.audio.paused && this.current()) this.audio.play().catch(() => {});
+    };
+    const off = () => {
+      removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); this.audio.removeEventListener('play', off);
+      setTimeout(() => this.held.set(false), 400); // keep the prompt until the tap is over, so the click can't land on what's underneath
+    };
+    this.held.set(true);
     addEventListener('pointerdown', go, true); addEventListener('keydown', go, true); this.audio.addEventListener('play', off);
   }
 
@@ -156,7 +169,7 @@ export class PlayerService {
     if (log) this.lib.logPlay(c.t.id);
     this.loadPeaks(c.t);
     if ('mediaSession' in navigator) {
-      const cover = c.r.displayCover;
+      const cover = this.content.art(c.t, c.r);
       navigator.mediaSession.metadata = new MediaMetadata({
         title: this.content.title(c.t, c.r), artist: this.content.raw().artist.name, album: c.r.displayTitle,
         artwork: cover ? [{ src: new URL(cover, location.href).href, sizes: '1500x1500', type: 'image/jpeg' }] : []

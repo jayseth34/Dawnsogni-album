@@ -103,7 +103,7 @@ export class ReleaseCard {
         @if (player.isCurrent(t().id) && player.playing()) { <span class="eq"><i></i><i></i><i></i></span> }
         @else { <span class="num">{{ num() }}</span><ds-ico class="pi" name="play" /> }
       </span>
-      @if (showArt()) { <ds-art class="trow-art" [src]="r().displayCover" /> }
+      @if (showArt()) { <ds-art class="trow-art" [src]="content.art(t(), r())" /> }
       <div class="trow-t">
         <b>{{ content.title(t(), r()) }}</b>
         <small>

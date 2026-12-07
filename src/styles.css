@@ -456,6 +456,9 @@ ds-player-mini { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; }
 .upl { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--muted); }
 .upl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .upl-row img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+.upl-row img.fallback { opacity: 0.4; filter: grayscale(0.6); }
+.upl > span .hint { font-style: normal; font-size: 12px; margin-left: 4px; }
+.tcard summary .tthumb { width: 28px; height: 28px; object-fit: cover; border-radius: 5px; flex: none; }
 .upl-row audio { height: 34px; max-width: 100%; }
 .upl-row small { color: #ffcf8a; font-size: 12.5px; }
 .tcard { border-radius: 12px; background: var(--black); box-shadow: inset 0 0 0 1px var(--line); }
@@ -732,3 +735,12 @@ html { background: var(--black); }
     height: calc(96px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(8, 8, 8, 0), rgba(8, 8, 8, 0.85) 55%, #080808); }
   ds-player-mini { left: 12px; right: 12px; bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
+
+/* Shown after a refresh when the browser won't start sound until the page is tapped. */
+.resume-pill { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; z-index: 2; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  height: 42px; padding: 0 18px 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #fff;
+  background: linear-gradient(180deg, rgba(210, 60, 60, 0.95), rgba(var(--red-rgb), 0.95)); border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 12px 30px -8px rgba(var(--red-rgb), 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.3); animation: resume-pulse 1.8s ease-in-out infinite; }
+.resume-pill .ico svg { width: 18px; height: 18px; }
+.resume-pill small { font-size: 12px; font-weight: 500; opacity: 0.8; font-variant-numeric: tabular-nums; }
+@keyframes resume-pulse { 50% { box-shadow: 0 12px 34px -4px rgba(var(--red-rgb), 1), 0 0 0 6px rgba(var(--red-rgb), 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.3); } }

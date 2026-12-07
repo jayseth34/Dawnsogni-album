@@ -67,7 +67,7 @@ const TABS = [['liked', 'Liked', 'heart'], ['albums', 'Albums', 'disc'], ['playl
       @if (history().length) {
         <div class="lib-bar"><span class="muted">{{ lib.history().length }} plays</span><button class="btn ghost" (click)="clear()">Clear history</button></div>
         <ul class="hist">@for (h of history(); track $index) {
-          <li (click)="player.playList([h.x.t.id])"><ds-art [src]="h.x.r.displayCover" /><div><b>{{ content.title(h.x.t, h.x.r) }}</b><small>{{ h.x.r.displayTitle }}</small></div><time>{{ h.at | date: 'd MMM, HH:mm' }}</time></li>
+          <li (click)="player.playList([h.x.t.id])"><ds-art [src]="content.art(h.x.t, h.x.r)" /><div><b>{{ content.title(h.x.t, h.x.r) }}</b><small>{{ h.x.r.displayTitle }}</small></div><time>{{ h.at | date: 'd MMM, HH:mm' }}</time></li>
         }</ul>
       } @else { <p class="empty-state">Your listening history will show up here.</p> }
     }
@@ -92,7 +92,7 @@ export class Library {
     liked: this.liked().length, albums: this.savedReleases().length, playlists: this.lib.playlists().length,
     recent: this.recent().length, downloads: this.downloads().length, history: this.lib.history().length,
   }));
-  covers = (ids: string[]) => { const c = this.resolve(ids).map((x) => x.r.displayCover); return (c.length ? c : ['']).slice(0, 4); };
+  covers = (ids: string[]) => { const c = this.resolve(ids).map((x) => this.content.art(x.t, x.r)); return (c.length ? c : ['']).slice(0, 4); };
 
   go(t: string) { this.router.navigate(['/library'], { queryParams: { tab: t } }); }
   openPl(id: string) { this.router.navigate(['/library'], { queryParams: id ? { tab: 'playlists', playlist: id } : { tab: 'playlists' } }); }

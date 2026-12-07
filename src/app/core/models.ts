@@ -8,6 +8,7 @@ export interface Track {
   id: string;
   title: string;
   audio: string;            // media path
+  cover?: string;           // the song's own image; falls back to the album cover
   duration?: number;        // seconds (filled by admin)
   explicit?: boolean;
   previewStart?: number;    // seconds — where the 30s preview starts
