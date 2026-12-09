@@ -9,6 +9,7 @@ export interface Track {
   title: string;
   audio: string;            // media path
   cover?: string;           // the song's own image; falls back to the album cover
+  canvas?: string;          // short looping video shown in the full-screen player (muted)
   duration?: number;        // seconds (filled by admin)
   explicit?: boolean;
   previewStart?: number;    // seconds — where the 30s preview starts

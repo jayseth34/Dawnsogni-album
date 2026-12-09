@@ -744,3 +744,44 @@ html { background: var(--black); }
 .resume-pill .ico svg { width: 18px; height: 18px; }
 .resume-pill small { font-size: 12px; font-weight: 500; opacity: 0.8; font-variant-numeric: tabular-nums; }
 @keyframes resume-pulse { 50% { box-shadow: 0 12px 34px -4px rgba(var(--red-rgb), 1), 0 0 0 6px rgba(var(--red-rgb), 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.3); } }
+
+/* ---------- install as an app (profile) ---------- */
+.install-row { display: flex; align-items: center; gap: 14px; padding: 14px; margin: 4px 0 18px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(var(--red-rgb), 0.18), rgba(84, 21, 29, 0.18)); border: 1px solid rgba(var(--red-rgb), 0.35); }
+.install-row img { width: 52px; height: 52px; border-radius: 12px; flex: none; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.9); }
+.install-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.install-row small { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.install-row small b { color: var(--text); font-weight: 600; }
+.ios-share { display: inline-block; padding: 0 4px; border-radius: 4px; background: rgba(242, 239, 235, 0.1); color: var(--text); }
+
+/* ---------- share a lyric ---------- */
+.ly-actions { display: flex; justify-content: center; gap: 8px; flex: none; }
+.ly-actions .ly-more { display: inline-flex; align-items: center; gap: 6px; }
+.ly-actions .ly-more .ico svg { width: 15px; height: 15px; }
+.synced .ly.pickable, .ly.pickable { cursor: pointer; color: rgba(242, 239, 235, 0.5); transform: none; text-shadow: none; border-radius: 10px; padding-left: 10px; margin-left: -10px; }
+.ly.picked, .synced .ly.picked { color: #fff; background: rgba(var(--red-rgb), 0.28); box-shadow: inset 3px 0 0 var(--red); }
+.ly-pickbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px 14px; }
+.ly-pickbar span { flex: 1; color: var(--muted); font-size: 13px; }
+.ly-pickbar .btn[disabled] { opacity: 0.45; pointer-events: none; }
+.lc-scrim { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.lc-sheet { position: fixed; z-index: 11; left: 50%; top: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 16px;
+  width: min(92vw, 420px); max-height: 92vh; animation: pop 0.25s var(--ease); }
+.lc-sheet img { width: auto; max-width: 100%; max-height: calc(92vh - 80px); aspect-ratio: 9 / 16; object-fit: contain; border-radius: 18px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.lc-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- song video (loops in the full-screen player) ---------- */
+.fp-art { position: relative; }
+.fp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: transparent; }
+.canvas-prev { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #111; }
+
+/* ---------- Google account (profile) ---------- */
+.btn.g-btn, .settings .btn.g-btn { display: inline-flex; align-items: center; gap: 10px; background: #fff; color: #1f1f1f; font-weight: 600; border: 0; padding: 12px 20px; }
+.btn.g-btn:hover, .settings .btn.g-btn:hover { background: #f1f1f1; }
+.g-btn[disabled] { opacity: 0.6; pointer-events: none; }
+.g-logo { width: 20px; height: 20px; flex: none; }
+.acct { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(242, 239, 235, 0.05); border: 1px solid var(--line, rgba(255, 255, 255, 0.08)); margin-bottom: 10px; }
+.acct img { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.acct > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.acct small { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct .sync { font-style: normal; font-size: 12px; padding: 4px 10px; border-radius: 99px; color: var(--muted); background: rgba(242, 239, 235, 0.07); }
+.acct .sync.on { color: #7ee2a0; background: rgba(46, 160, 90, 0.15); }

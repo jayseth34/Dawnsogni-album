@@ -1,11 +1,12 @@
 import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import { ContentService } from '../core/content.service';
+import { ContentService, rawUrl } from '../core/content.service';
 import { LibraryService } from '../core/library.service';
 import { PlayerService } from '../core/player.service';
 import { UiService, fmt, parseLyrics } from '../core/ui.service';
 import { Art, Ico } from './shared';
 import { Comments } from './comments';
+import { renderLyricCard } from './lyric-card';
 import { CommentsService } from '../core/comments.service';
 
 /* ---------------- Full-screen player ---------------- */
@@ -23,7 +24,9 @@ import { CommentsService } from '../core/comments.service';
 
     <div class="fp-body">
       <div class="fp-main">
-        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" /></div>
+        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" />
+          @if (canvasSrc(); as v) { <video class="fp-canvas" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
+        </div>
         <div class="fp-title">
           <div><h2>{{ content.title(c.t, c.r) }}@if (c.t.explicit) { <span class="exp">E</span> }</h2><p>{{ content.raw().artist.name }}@if (p.isPreview()) { <span class="pv">30s preview</span> }</p></div>
           <button class="icon-btn lg like" [class.on]="lib.isLiked(c.t.id)" (click)="like()" aria-label="Like"><ds-ico [name]="lib.isLiked(c.t.id) ? 'heart' : 'heartO'" /></button>
@@ -56,13 +59,25 @@ import { CommentsService } from '../core/comments.service';
               <div [class.synced]="lyrics().synced">
                 @for (l of lyrics().lines; track $index) {
                   @if (l.gap) { <div class="ly-gap"></div> }
-                  @else { <p class="ly" [class.tag]="l.tag" [class.on]="$index === line()" [class.past]="lyrics().synced && $index < line()" (click)="l.t !== null && jump(l.t)">{{ l.text }}</p> }
+                  @else { <p class="ly" [class.tag]="l.tag" [class.on]="$index === line()" [class.past]="lyrics().synced && $index < line()"
+                            [class.pickable]="picking() && !l.tag" [class.picked]="picked().includes($index)" (click)="lineTap($index, l)">{{ l.text }}</p> }
                 }
               </div>
             } @else { <p class="muted">No lyrics for this track yet.</p> }
           </div>
           @if (hasLyrics()) {
-            <button class="ly-more" (click)="lyrOpen.set(!lyrOpen())" [attr.aria-expanded]="lyrOpen()">{{ lyrOpen() ? 'Show less' : 'Show more' }}</button>
+            @if (picking()) {
+              <div class="ly-pickbar">
+                <span>{{ picked().length ? picked().length + ' of 4 lines' : 'Tap up to 4 lines' }}</span>
+                <button class="btn ghost sm" (click)="cancelPick()">Cancel</button>
+                <button class="btn red sm" [disabled]="!picked().length || making()" (click)="makeCard()">{{ making() ? 'Creating…' : 'Create card' }}</button>
+              </div>
+            } @else {
+              <div class="ly-actions">
+                <button class="ly-more" (click)="lyrOpen.set(!lyrOpen())" [attr.aria-expanded]="lyrOpen()">{{ lyrOpen() ? 'Show less' : 'Show more' }}</button>
+                <button class="ly-more" (click)="startPick()"><ds-ico name="share" />Share a lyric</button>
+              </div>
+            }
           }
         } @else if (tab() === 'comments' && cm.enabled()) {
           <div class="fp-cm"><ds-comments [track]="c.t.id" /></div>
@@ -83,6 +98,17 @@ import { CommentsService } from '../core/comments.service';
         }
       </aside>
     </div>
+    @if (card(); as k) {
+      <div class="lc-scrim" (click)="closeCard()"></div>
+      <div class="lc-sheet" role="dialog" aria-label="Lyric card">
+        <img [src]="k.url" alt="Lyric card" />
+        <div class="lc-btns">
+          <button class="btn red" (click)="shareCard()"><ds-ico name="share" />Share</button>
+          <a class="btn ghost" [href]="k.url" [download]="k.name">Save image</a>
+          <button class="btn ghost" (click)="closeCard()">Close</button>
+        </div>
+      </div>
+    }
   </div>
   }`
 })
@@ -97,6 +123,9 @@ export class PlayerFull {
     const t = this.p.time() + 0.15; let idx = -1; L.lines.forEach((l, i) => { if (l.t !== null && l.t <= t) idx = i; }); return idx;
   });
   upNext = computed(() => this.p.queue().map((id, i) => ({ i, x: this.content.track(id) })).filter((q) => q.i > this.p.index() && q.x) as any[]);
+  /** The song's looping video, only while the full-screen player is open (saves data). */
+  canvasSrc = computed(() => { const c = this.c(); return c && this.p.open() && c.t.canvas && c.r.stage !== 'teaser' ? c.t.canvas : ''; });
+  canvasErr(e: Event) { const v = e.target as HTMLVideoElement, alt = !v.dataset['raw'] && rawUrl(v.src); if (alt) { v.dataset['raw'] = '1'; v.src = alt; } else v.remove(); }
   hasLyrics = computed(() => !!this.lyrics().lines.length && this.c()?.r.stage !== 'teaser');
   lyrOpen = signal(false);
   private lastScroll = 0; private viewKey = '';
@@ -108,7 +137,7 @@ export class PlayerFull {
       const i = this.line(), box = this.lyr()?.nativeElement, open = this.p.open();
       const key = [open, this.c()?.t.id, this.lyrOpen(), !!box].join('|');
       const fresh = key !== this.viewKey; this.viewKey = key;
-      if (!box || !open) return;
+      if (!box || !open || this.picking()) return;
       if (i < 0) { if (fresh) box.scrollTop = 0; return; }
       if (!fresh && Date.now() - this.lastScroll < 2500) return;
       // Wait a frame so a just-rendered or just-resized box has its final layout.
@@ -166,6 +195,41 @@ export class PlayerFull {
   }
   sc = new Scrubber(this.p);
   jump(t: number) { if (!this.p.isPreview()) this.p.audio.currentTime = t; }
+
+  /* ---- Share a lyric as a story card ---- */
+  picking = signal(false); picked = signal<number[]>([]); making = signal(false);
+  card = signal<{ url: string; blob: Blob; name: string } | null>(null);
+  lineTap(i: number, l: { t: number | null; tag: boolean }) {
+    if (!this.picking()) { if (l.t !== null) this.jump(l.t); return; }
+    if (l.tag) return;
+    const s = this.picked();
+    if (s.includes(i)) this.picked.set(s.filter((x) => x !== i));
+    else if (s.length < 4) this.picked.set([...s, i].sort((a, b) => a - b));
+    else this.ui.toast('Up to 4 lines');
+  }
+  startPick() { this.picked.set(this.line() >= 0 && !this.lyrics().lines[this.line()]?.tag ? [this.line()] : []); this.picking.set(true); this.lyrOpen.set(true); }
+  cancelPick() { this.picking.set(false); this.picked.set([]); }
+  async makeCard() {
+    const c = this.c(); if (!c) return;
+    this.making.set(true);
+    try {
+      const L = this.lyrics().lines, title = this.content.title(c.t, c.r);
+      const blob = await renderLyricCard({ lines: this.picked().map((i) => L[i].text), title, artist: this.content.raw().artist.name || 'Dawn Sogni',
+        art: this.content.art(c.t, c.r), link: (location.host + location.pathname).replace(/\/$/, '') });
+      this.card.set({ blob, url: URL.createObjectURL(blob), name: `${title.replace(/[^\w]+/g, '-').toLowerCase()}-lyric.jpg` });
+      this.cancelPick();
+    } catch { this.ui.toast("Couldn't create the card"); }
+    finally { this.making.set(false); }
+  }
+  async shareCard() {
+    const k = this.card(); if (!k) return;
+    const file = new File([k.blob], k.name, { type: 'image/jpeg' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: this.c() ? this.content.title(this.c()!.t, this.c()!.r) : 'Dawn Sogni' }); return; }
+    } catch (e: any) { if (e?.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = k.url; a.download = k.name; a.click(); this.ui.toast('Image saved');
+  }
+  closeCard() { const k = this.card(); if (k) URL.revokeObjectURL(k.url); this.card.set(null); }
   like() { const id = this.c()!.t.id; this.ui.toast(this.lib.toggle('liked', id) ? 'Added to Liked tracks' : 'Removed from Liked tracks'); }
   goAlbum() { this.p.open.set(false); this.router.navigate(['/album', this.c()!.r.id]); }
 }

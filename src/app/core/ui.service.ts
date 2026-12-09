@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { sharePath } from './share-pages.mjs';
 
 export const fmt = (s: number) => (isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 export const fmtLong = (s: number) => {
@@ -37,6 +38,20 @@ export class UiService {
   readonly menu = signal<MenuState | null>(null);
   readonly picker = signal<string | null>(null);   // track id waiting for a playlist choice
   private t: any;
+  /* ---- Install as an app ---- */
+  private installEvt: any = null;
+  readonly canInstall = signal(false);          // Android / desktop Chrome: one-tap install available
+  readonly installed = signal(matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true);
+  readonly isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  constructor() {
+    addEventListener('beforeinstallprompt', (e: any) => { e.preventDefault(); this.installEvt = e; this.canInstall.set(true); });
+    addEventListener('appinstalled', () => { this.installed.set(true); this.canInstall.set(false); this.toast('Dawn Sogni installed'); });
+  }
+  async install() {
+    if (!this.installEvt) return;
+    this.installEvt.prompt(); const { outcome } = await this.installEvt.userChoice;
+    if (outcome === 'accepted') this.canInstall.set(false); this.installEvt = null;
+  }
 
   toast(m: string) { this.toastMsg.set(m); clearTimeout(this.t); this.t = setTimeout(() => this.toastMsg.set(''), 2400); }
 
@@ -49,7 +64,9 @@ export class UiService {
   }
 
   async share(title: string, path: string) {
-    const url = location.href.split('#')[0] + '#' + path;
+    // Albums and songs share their link-preview page (cover + title in WhatsApp/Instagram), which opens the app.
+    const m = path.match(/^\/(album|track)\/(.+)$/);
+    const url = location.href.split('#')[0] + (m ? sharePath(m[1] as 'album' | 'track', m[2]) : '#' + path);
     try {
       if (navigator.share) { await navigator.share({ title, url }); return; }
       await navigator.clipboard.writeText(url); this.toast('Link copied');

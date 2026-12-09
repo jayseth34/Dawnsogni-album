@@ -3,6 +3,7 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { RouterLink } from '@angular/router';
 import { BRANCH, OWNER, REPO, sha256 } from '../core/content.service';
 import { Release, ReleaseStatus, ReleaseType, SiteContent, Track } from '../core/models';
+import { buildSharePages } from '../core/share-pages.mjs';
 
 declare const DSMedia: any;
 const MAXB = 45 * 1024 * 1024;
@@ -144,6 +145,11 @@ const STATUSES: [ReleaseStatus, string][] = [['teaser', 'Teaser — mystery art,
                       <label class="abtn ghost sm">{{ t.cover ? 'Replace' : 'Upload image' }}<input type="file" accept="image/*" hidden (change)="pick($event, t, 'cover')" /></label>
                       @if (t.cover) { <button class="abtn ghost sm" (click)="t.cover = ''; touch()">Use album artwork</button> }
                       <small>{{ t.cover ? note(t.id + '.cover', t.cover) : 'Using the album artwork' }}</small></div></div>
+                  <div class="upl"><span>Song video <em class="hint">(optional — a short loop, 3–8 seconds, plays silently behind the song in the full-screen player)</em></span>
+                    <div class="upl-row">@if (t.canvas && !busy().has(t.id + '.canvas')) { <video class="canvas-prev" [src]="src(t.canvas)" [muted]="true" loop autoplay playsinline></video> }
+                      @if (!busy().has(t.id + '.canvas')) { <label class="abtn ghost sm">{{ t.canvas ? 'Replace' : 'Upload video' }}<input type="file" accept="video/*" hidden (change)="pick($event, t, 'canvas')" /></label> }
+                      @if (t.canvas && !busy().has(t.id + '.canvas')) { <button class="abtn ghost sm" (click)="t.canvas = ''; touch()">Remove</button> }
+                      <small>{{ t.canvas || busy().has(t.id + '.canvas') ? note(t.id + '.canvas', t.canvas) : 'No video — the song image shows instead' }}</small></div></div>
                   <div class="g3">
                     <label class="sw"><input type="checkbox" [checked]="!!t.explicit" (change)="t.explicit = c($event); touch()" /><i></i>Explicit</label>
                     <label class="sw"><input type="checkbox" [checked]="!!t.unlocked" (change)="t.unlocked = c($event); touch()" /><i></i>Out before release (single)</label>
@@ -417,6 +423,10 @@ export class Admin {
         out = !M ? f : M.isVideo(f) ? await M.extractAudio(f, prog) : await M.audio(f, prog);
         obj.duration = Math.round(await audioDuration(out));
         if (!obj.title) obj.title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      } else if (field === 'canvas') {
+        const M = (window as any).DSMedia;
+        this.setBusy(key, 'Optimising video…');
+        out = M ? await M.video(f, (p: number, l?: string) => this.setBusy(key, `${l || 'Processing'}… ${Math.round(p * 100)}%`)) : f;
       } else {
         this.setBusy(key, 'Optimising image…');
         out = (window as any).DSMedia ? await (window as any).DSMedia.image(f) : f;
@@ -445,7 +455,7 @@ export class Admin {
     try {
       const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14), tree: any[] = [];
       const refs: [any, string][] = [];
-      for (const r of this.data.releases) { refs.push([r, 'cover'], [r, 'teaserArt']); r.tracks.forEach((t) => refs.push([t, 'audio'], [t, 'cover'])); }
+      for (const r of this.data.releases) { refs.push([r, 'cover'], [r, 'teaserArt']); r.tracks.forEach((t) => refs.push([t, 'audio'], [t, 'cover'], [t, 'canvas'])); }
       for (const [o, k] of refs) {
         const v: string = o[k] || ''; if (!v.startsWith('pending:')) continue;
         const id = v.slice(8), f = this.pending.get(id)!;
@@ -459,9 +469,11 @@ export class Admin {
       }
       const out: SiteContent = JSON.parse(JSON.stringify(this.data));
       const fix = (v?: string) => (v?.startsWith('pending:') ? this.blobs.get(v.slice(8))?.path || '' : v || '');
-      out.releases.forEach((r) => { r.cover = fix(r.cover); r.teaserArt = fix(r.teaserArt); r.tracks.forEach((t) => { t.audio = fix(t.audio); t.cover = fix(t.cover) || undefined; }); });
+      out.releases.forEach((r) => { r.cover = fix(r.cover); r.teaserArt = fix(r.teaserArt); r.tracks.forEach((t) => { t.audio = fix(t.audio); t.cover = fix(t.cover) || undefined; t.canvas = fix(t.canvas) || undefined; }); });
       tree.push({ path: 'content.json', mode: '100644', type: 'blob', sha: await this.blob(b64utf8(JSON.stringify(out, null, 2) + '\n'), 'content.json') });
-      const ref = await this.gh(`/git/ref/heads/${BRANCH}`), head = await this.gh(`/git/commits/${ref.object.sha}`);
+      // link-preview pages (s/*.html) so shared album/song links show the right cover and title
+      for (const pg of buildSharePages(out, `https://${OWNER}.github.io/${REPO}/`)) tree.push({ path: pg.path, mode: '100644', type: 'blob', content: pg.html });
+      const ref =await this.gh(`/git/ref/heads/${BRANCH}`), head = await this.gh(`/git/commits/${ref.object.sha}`);
       const t = await this.gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree }) });
       const cm = await this.gh('/git/commits', { method: 'POST', body: JSON.stringify({ message: 'Update releases', tree: t.sha, parents: [ref.object.sha] }) });
       await this.gh(`/git/refs/heads/${BRANCH}`, { method: 'PATCH', body: JSON.stringify({ sha: cm.sha }) });

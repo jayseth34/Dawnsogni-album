@@ -1,0 +1,195 @@
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
+import { LibraryService } from './library.service';
+import { HistoryItem, Playlist } from './models';
+import { UiService } from './ui.service';
+
+/** Public web settings of the "dawn-sogni-album" Firebase project (safe to ship; access is guarded by the database rules). */
+const FIREBASE = {
+  apiKey: 'AIzaSyB-mjh9pnUOss-pI27-s2P18Ym3spKJ0kc',
+  authDomain: 'dawn-sogni-album.firebaseapp.com',
+  projectId: 'dawn-sogni-album',
+  storageBucket: 'dawn-sogni-album.firebasestorage.app',
+  messagingSenderId: '1086146053068',
+  appId: '1:1086146053068:web:02ab87cbf1eb86815e5369'
+};
+
+/** The id of the account this device's library is linked to (set after the first sign-in merge). */
+const LINK = 'ds_cloud_uid';
+
+export interface CloudUser { uid: string; name: string; email: string; photo: string; }
+
+/** What gets synced. Downloads stay per device (the audio files live on the device). */
+type Data = {
+  liked: string[]; saved: string[]; reminders: string[]; playlists: Playlist[]; history: HistoryItem[];
+  seconds: Record<string, number>; profile: { name: string; avatar: string };
+  prefs: { autoplay: boolean; reduceMotion: boolean; showExplicit: boolean };
+};
+
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+/** JSON with object keys sorted, so the same data always gives the same text (the database may reorder fields). */
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.keys(x).sort().reduce((o: any, k) => ((o[k] = x[k]), o), {}) : x);
+
+/**
+ * Google sign-in + keeping the listener's library the same on every device (Firebase Auth + Firestore, doc users/{uid}).
+ * Firebase is only downloaded when someone signs in, or on visits by someone already signed in.
+ */
+@Injectable({ providedIn: 'root' })
+export class CloudService {
+  private lib = inject(LibraryService);
+  private ui = inject(UiService);
+
+  readonly user = signal<CloudUser | null>(null);
+  readonly busy = signal(false);
+  readonly syncing = signal(false);
+
+  private fb: any = null;            // { auth, db, mod: { …firebase functions } }
+  private unsub: (() => void) | null = null;
+  private lastJson = '';             // the last state written to / read from the cloud (stops echo loops)
+  private ready = false;             // the first cloud read has been applied
+  private timer: any;
+
+  constructor() {
+    if (localStorage.getItem(LINK)) this.start().catch(() => {});
+    // Push local changes (debounced) once the first cloud read is in.
+    effect(() => {
+      const d = this.snapshot();
+      if (!this.user()) return;
+      untracked(() => {
+        if (!this.ready) return;
+        const j = stable(d); if (j === this.lastJson) return;
+        // Likes, playlists, profile…: save within 1.5 s. Listening time and history tick every second while
+        // a song plays, so those are saved at most once a minute (keeps well inside Firebase's free daily limits).
+        const light = (x: any) => stable({ ...x, seconds: 0, history: 0 });
+        const important = !this.lastJson || light(d) !== light(JSON.parse(this.lastJson));
+        if (important) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 1500); }
+        else if (!this.timer) this.timer = setTimeout(() => this.flush(), 60000);
+      });
+    });
+    // Save what's waiting when the page is hidden or closed.
+    const out = () => { if (this.timer && this.user() && this.ready) this.flush(); };
+    addEventListener('pagehide', out);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && out());
+  }
+
+  private flush() { clearTimeout(this.timer); this.timer = null; const d = this.snapshot(); return this.push(d, stable(d)); }
+
+  private snapshot(): Data {
+    const l = this.lib;
+    return { liked: l.liked(), saved: l.saved(), reminders: l.reminders(), playlists: l.playlists(), history: l.history(),
+      seconds: l.seconds(), profile: l.profile(), prefs: l.prefs() };
+  }
+
+  private apply(d: Partial<Data>) {
+    const l = this.lib;
+    if (d.liked) l.liked.set(d.liked); if (d.saved) l.saved.set(d.saved); if (d.reminders) l.reminders.set(d.reminders);
+    if (d.playlists) l.playlists.set(d.playlists); if (d.history) l.history.set(d.history);
+    if (d.seconds) l.seconds.set(d.seconds); if (d.profile) l.profile.set({ ...l.profile(), ...d.profile });
+    if (d.prefs) l.prefs.set({ ...l.prefs(), ...d.prefs });
+  }
+
+  /** First sign-in on a device: keep everything from both sides. */
+  private merge(local: Data, remote: Partial<Data>): Data {
+    const seen = new Set<string>();
+    const history = [...(remote.history || []), ...local.history].filter((h) => { const k = h.trackId + '@' + h.at; return seen.has(k) ? false : (seen.add(k), true); })
+      .sort((a, b) => b.at - a.at).slice(0, 500);
+    const seconds = { ...(remote.seconds || {}) };
+    for (const [k, v] of Object.entries(local.seconds)) seconds[k] = Math.max(seconds[k] || 0, v);
+    const pls = new Map<string, Playlist>();
+    for (const p of remote.playlists || []) pls.set(p.id, p);
+    for (const p of local.playlists) { const r = pls.get(p.id); pls.set(p.id, r ? { ...r, trackIds: union(r.trackIds, p.trackIds) } : p); }
+    const u = this.user()!;
+    const rp = remote.profile || { name: '', avatar: '' };
+    return {
+      liked: union(local.liked, remote.liked || []), saved: union(local.saved, remote.saved || []), reminders: union(local.reminders, remote.reminders || []),
+      playlists: [...pls.values()].sort((a, b) => b.created - a.created), history, seconds,
+      profile: { name: rp.name || local.profile.name || u.name, avatar: rp.avatar || local.profile.avatar || u.photo },
+      prefs: { ...local.prefs, ...(remote.prefs || {}) }
+    };
+  }
+
+  private async load() {
+    if (this.fb) return this.fb;
+    const [app, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
+    const a = app.getApps()[0] || app.initializeApp(FIREBASE);
+    this.fb = { auth: auth.getAuth(a), db: fs.getFirestore(a), mod: { ...auth, ...fs } };
+    return this.fb;
+  }
+
+  /** Load Firebase and follow the signed-in account. */
+  private async start() {
+    const { auth, mod } = await this.load();
+    if (this.started) return; this.started = true;
+    try { await mod.getRedirectResult(auth); } catch {}
+    mod.onAuthStateChanged(auth, (u: any) => {
+      this.unsub?.(); this.unsub = null; this.ready = false;
+      if (!u) { this.user.set(null); localStorage.removeItem(LINK); return; }
+      this.user.set({ uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' });
+      this.follow(u.uid);
+    });
+  }
+  private started = false;
+
+  private async follow(uid: string) {
+    const { db, mod } = this.fb;
+    const ref = mod.doc(db, 'users', uid);
+    this.syncing.set(true);
+    try {
+      const snap = await mod.getDoc(ref);
+      const remote: Partial<Data> = snap.exists() ? snap.data().lib || {} : {};
+      const linked = localStorage.getItem(LINK) === uid;
+      // Already linked: the cloud copy is the truth. First time here: combine this device with the account.
+      const d: Data = linked && snap.exists() ? { ...this.snapshot(), ...remote } as Data : this.merge(this.snapshot(), remote);
+      this.apply(d);
+      const j = stable(this.snapshot());
+      if (j !== stable({ ...this.snapshot(), ...remote })) await this.push(this.snapshot(), j);
+      this.lastJson = j;
+      localStorage.setItem(LINK, uid);
+      this.ready = true;
+      if (!linked) this.ui.toast(snap.exists() ? 'Your library is synced' : 'Library saved to your account');
+      // Changes made on other devices arrive live.
+      this.unsub = mod.onSnapshot(ref, (s: any) => {
+        if (!s.exists() || s.metadata.hasPendingWrites) return;
+        const r = s.data().lib || {}; const merged = { ...this.snapshot(), ...r };
+        const rj = stable(merged); if (rj === this.lastJson) return;
+        this.lastJson = rj; this.apply(r);
+      });
+    } catch (e) {
+      console.warn('Sync failed', e); this.ui.toast("Couldn't sync your library right now");
+    } finally { this.syncing.set(false); }
+  }
+
+  private async push(d: Data, j: string) {
+    if (!this.fb || !this.user()) return;
+    const { db, mod } = this.fb;
+    this.lastJson = j; this.timer = null;
+    try { await mod.setDoc(mod.doc(db, 'users', this.user()!.uid), { lib: d, updated: mod.serverTimestamp() }); }
+    catch (e) { console.warn('Sync write failed', e); }
+  }
+
+  async signIn() {
+    this.busy.set(true);
+    try {
+      const { auth, mod } = await this.load();
+      await this.start();
+      const p = new mod.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+      try { await mod.signInWithPopup(auth, p); }
+      catch (e: any) {
+        if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-this-environment') await mod.signInWithRedirect(auth, p);
+        else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') throw e;
+      }
+    } catch (e: any) {
+      console.warn('Sign-in failed', e);
+      this.ui.toast(e?.code === 'auth/unauthorized-domain' ? 'Sign-in is not enabled for this address yet' : "Couldn't sign in. Please try again.");
+    } finally { this.busy.set(false); }
+  }
+
+  /** Sign out. Your library stays on this device; it's still safe in your account. */
+  async signOut() {
+    if (!this.fb) return;
+    if (this.timer) await this.flush();
+    await this.fb.mod.signOut(this.fb.auth);
+    localStorage.removeItem(LINK);
+    this.ui.toast('Signed out');
+  }
+}

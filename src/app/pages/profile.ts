@@ -3,6 +3,7 @@ import { ContentService } from '../core/content.service';
 import { LibraryService } from '../core/library.service';
 import { PlayerService } from '../core/player.service';
 import { UiService } from '../core/ui.service';
+import { CloudService } from '../core/cloud.service';
 import { Art, Ico, ReleaseCard } from '../shared/shared';
 
 @Component({
@@ -44,8 +45,31 @@ import { Art, Ico, ReleaseCard } from '../shared/shared';
     <h3>App preferences</h3>
     <label class="toggle"><span>Autoplay next track<small>Keep playing when a track ends</small></span><input type="checkbox" [checked]="lib.prefs().autoplay" (change)="pref('autoplay', $event)" /><i></i></label>
     <label class="toggle"><span>Reduce motion<small>Fewer animations</small></span><input type="checkbox" [checked]="lib.prefs().reduceMotion" (change)="pref('reduceMotion', $event)" /><i></i></label>
+    @if (!ui.installed() && (ui.canInstall() || ui.isIOS)) {
+      <h3>Get the app</h3>
+      <div class="install-row">
+        <img src="assets/icon-192.png" alt="" />
+        <span><b>Dawn Sogni on your home screen</b>
+          @if (ui.canInstall()) { <small>Opens full screen like an app. Downloads keep working offline.</small> }
+          @else { <small>Tap <b>Share</b> <span class="ios-share" aria-hidden="true">⬆︎</span> in Safari, then <b>Add to Home Screen</b>.</small> }
+        </span>
+        @if (ui.canInstall()) { <button class="btn red" (click)="ui.install()">Install</button> }
+      </div>
+    }
     <h3>Account</h3>
-    <p class="muted small-note">Your profile, likes, playlists and history are saved on this device.</p>
+    @if (cloud.user(); as u) {
+      <div class="acct">
+        @if (u.photo) { <img [src]="u.photo" alt="" referrerpolicy="no-referrer" /> }
+        <span><b>{{ u.name || 'Signed in' }}</b><small>{{ u.email }}</small></span>
+        <em class="sync" [class.on]="!cloud.syncing()">{{ cloud.syncing() ? 'Syncing…' : 'Synced' }}</em>
+      </div>
+      <p class="muted small-note">Your likes, playlists, history and stats follow you to every device where you sign in.</p>
+      <div class="btns"><button class="btn ghost" (click)="cloud.signOut()">Sign out</button></div>
+    } @else {
+      <p class="muted small-note">Your profile, likes, playlists and history are saved on this device. Sign in to keep them on every device.</p>
+      <button class="btn g-btn" [disabled]="cloud.busy()" (click)="cloud.signIn()"><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>{{ cloud.busy() ? 'Signing in…' : 'Continue with Google' }}</button>
+    }
+    <h3>Your data</h3>
     <div class="btns">
       <button class="btn ghost" (click)="exportData()">Export my data</button>
       <label class="btn ghost">Import data<input type="file" accept="application/json" hidden (change)="importData($event)" /></label>
@@ -54,7 +78,7 @@ import { Art, Ico, ReleaseCard } from '../shared/shared';
   </section>`
 })
 export class ProfilePage {
-  content = inject(ContentService); lib = inject(LibraryService); player = inject(PlayerService); ui = inject(UiService);
+  content = inject(ContentService); lib = inject(LibraryService); player = inject(PlayerService); ui = inject(UiService); cloud = inject(CloudService);
   since = computed(() => { const h = this.lib.history(); return h.length ? new Date(h[h.length - 1].at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'today'; });
   hours = computed(() => { const s = Object.values(this.lib.seconds()).reduce((a, b) => a + b, 0); return s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min'; });
   uniqueTracks = computed(() => new Set(this.lib.history().map((h) => h.trackId)).size);

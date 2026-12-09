@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { ContentService } from './core/content.service';
 import { LibraryService } from './core/library.service';
+import { CloudService } from './core/cloud.service';
 import { PlayerService } from './core/player.service';
 import { Ico } from './shared/shared';
 import { Overlays, PlayerFull, PlayerMini } from './shared/player-ui';
@@ -50,6 +51,7 @@ const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases'
 })
 export class App {
   content = inject(ContentService); lib = inject(LibraryService); player = inject(PlayerService); router = inject(Router);
+  cloud = inject(CloudService);   // starts syncing straight away for signed-in listeners
   tabs = TABS;
   anim = signal(false);
   admin = signal(location.hash.startsWith('#/admin'));
