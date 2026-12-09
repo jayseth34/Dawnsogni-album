@@ -22,7 +22,8 @@ import { GoogleButton } from '../shared/signin';
       <input class="prof-name" [value]="lib.profile().name" placeholder="Your name" (change)="setName($any($event.target).value)" aria-label="Your name" />
       <div class="pf-meta">
         <span class="muted">Listening since {{ since() }}</span>
-        @if (cloud.user()) { <span class="pf-chip ok"><ds-ico name="check" />Synced with Google</span> }
+        @if (cloud.user() && cloud.syncError()) { <span class="pf-chip bad"><ds-ico name="cloud" />Not syncing</span> }
+        @else if (cloud.user()) { <span class="pf-chip ok"><ds-ico name="check" />Synced with Google</span> }
         @else { <span class="pf-chip"><ds-ico name="phone" />Only on this device</span> }
       </div>
     </div>
@@ -65,8 +66,9 @@ import { GoogleButton } from '../shared/signin';
         <div class="acct">
           @if (u.photo) { <img [src]="u.photo" alt="" referrerpolicy="no-referrer" /> } @else { <span class="acct-ph"><ds-ico name="user" /></span> }
           <span><b>{{ u.name || 'Signed in' }}</b><small>{{ u.email }}</small></span>
-          <em class="sync" [class.on]="!cloud.syncing()">{{ cloud.syncing() ? 'Syncing…' : 'Synced' }}</em>
+          <em class="sync" [class.on]="!cloud.syncing() && !cloud.syncError()" [class.err]="!!cloud.syncError()">{{ cloud.syncing() ? 'Syncing…' : cloud.syncError() ? 'Not syncing' : 'Synced' }}</em>
         </div>
+        @if (cloud.syncError()) { <p class="sync-err">{{ cloud.syncError() }}</p> }
         <p class="pf-note">Your likes, playlists, history and stats are saved to your Google account.</p>
         <button class="pf-row" type="button" (click)="cloud.signOut()"><ds-ico name="logout" /><span>Sign out<small>Your library stays on this device too</small></span></button>
       } @else {

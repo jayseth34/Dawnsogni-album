@@ -42,6 +42,8 @@ export class CloudService {
   readonly user = signal<CloudUser | null>(null);
   readonly busy = signal(false);
   readonly syncing = signal(false);
+  /** Why syncing failed, in plain words (shown on Profile), or '' when it works. */
+  readonly syncError = signal('');
   /** The "sign in to keep your stats" sheet. */
   readonly prompt = signal(false);
   /** Instagram / Facebook / TikTok… in-app browsers: Google refuses to sign in inside them. */
@@ -172,7 +174,7 @@ export class CloudService {
       this.apply(d);
       const j = stable(this.snapshot());
       if (j !== stable({ ...this.snapshot(), ...remote })) await this.push(this.snapshot(), j);
-      this.lastJson = j;
+      this.lastJson = j; this.syncError.set('');
       localStorage.setItem(LINK, uid);
       this.ready = true;
       if (!linked) this.ui.toast(snap.exists() ? 'Your library is synced' : 'Library saved to your account');
@@ -184,8 +186,18 @@ export class CloudService {
         this.lastJson = rj; this.apply(r);
       });
     } catch (e) {
-      console.warn('Sync failed', e); this.ui.toast("Couldn't sync your library right now");
+      console.warn('Sync failed', e); this.fail(e);
     } finally { this.syncing.set(false); }
+  }
+
+  private fail(e: any) {
+    const c = String(e?.code || '');
+    const why = c === 'permission-denied' ? 'The database refused access (permission denied) — its rules are not set up.'
+      : c === 'unavailable' || /offline/i.test(e?.message || '') ? "Can't reach the sync server (offline, or blocked by an ad blocker)."
+      : c === 'failed-precondition' ? 'The database is not ready yet.'
+      : `Error: ${c || e?.message || 'unknown'}`;
+    this.syncError.set(why);
+    this.ui.toast("Couldn't sync: " + (c || 'error'));
   }
 
   private async push(d: Data, j: string) {
@@ -193,7 +205,7 @@ export class CloudService {
     const { db, mod } = this.fb;
     this.lastJson = j; this.timer = null;
     try { await mod.setDoc(mod.doc(db, 'users', this.user()!.uid), { lib: d, updated: mod.serverTimestamp() }); }
-    catch (e) { console.warn('Sync write failed', e); }
+    catch (e: any) { console.warn('Sync write failed', e); if (!this.syncError()) this.fail(e); }
   }
 
   /** Open Google's sign-in window. Kept free of waits when Firebase is warm, so phones don't block the window. */

@@ -133,9 +133,9 @@ export class PlayerService {
     const curId = s.queue[s.index], i = ids.indexOf(curId);
     if (i < 0) return;
     this.queue.set(ids); this.shuffle.set(!!s.shuffle); this.repeat.set(s.repeat || 'off');
-    // Keep playing only if it was playing a moment ago (a refresh), not when coming back hours later.
-    const resume = s.playing && Date.now() - s.at < 30 * 60 * 1000;
-    this.load(i, { at: s.time || 0, play: resume, log: false });
+    // After a refresh the last song waits in the player, paused at the start (no auto-resume: phones often
+    // refuse to jump to the saved spot, which left the bar halfway while the song played from 0:00).
+    this.load(i, { at: 0, play: false, log: false });
   }
   /** Browsers may block sound until the page is tapped: start on the first tap/key instead. */
   private playOnFirstTap() {
