@@ -112,13 +112,21 @@ export class CloudService {
     };
   }
 
-  private async load() {
-    if (this.fb) return this.fb;
-    const [app, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
-    const a = app.getApps()[0] || app.initializeApp(FIREBASE);
-    let db; try { db = fs.initializeFirestore(a, { ignoreUndefinedProperties: true }); } catch { db = fs.getFirestore(a); }
-    this.fb = { auth: auth.getAuth(a), db, mod: { ...auth, ...fs } };
-    return this.fb;
+  /** Load Firebase once (shared by every caller). this.fb is only set when sign-in can open instantly. */
+  private loading: Promise<any> | null = null;
+  private load(): Promise<any> {
+    if (this.fb) return Promise.resolve(this.fb);
+    return (this.loading ||= (async () => {
+      const [app, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
+      const a = app.getApps()[0] || app.initializeApp(FIREBASE);
+      let db; try { db = fs.initializeFirestore(a, { ignoreUndefinedProperties: true }); } catch { db = fs.getFirestore(a); }
+      const au: any = auth.getAuth(a);
+      // Load Google's sign-in helper now, not on the first tap: Safari (iPhone) blocks the Google window
+      // if anything has to download between the tap and the window opening.
+      try { await au._initializationPromise; await au._popupRedirectResolver?._initialize?.(au); } catch {}
+      this.fb = { auth: au, db, mod: { ...auth, ...fs } };
+      return this.fb;
+    })().catch((e) => { this.loading = null; throw e; }));
   }
 
   /**
