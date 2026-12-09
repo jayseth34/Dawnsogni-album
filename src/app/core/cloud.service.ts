@@ -10,7 +10,8 @@ const FIREBASE = {
   projectId: 'dawn-sogni-album',
   storageBucket: 'dawn-sogni-album.firebasestorage.app',
   messagingSenderId: '1086146053068',
-  appId: '1:1086146053068:web:02ab87cbf1eb86815e5369'
+  appId: '1:1086146053068:web:02ab87cbf1eb86815e5369',
+  databaseURL: 'https://dawn-sogni-album-default-rtdb.asia-southeast1.firebasedatabase.app'
 };
 
 /** The id of the account this device's library is linked to (set after the first sign-in merge). */
@@ -119,9 +120,10 @@ export class CloudService {
   private load(): Promise<any> {
     if (this.fb) return Promise.resolve(this.fb);
     return (this.loading ||= (async () => {
-      const [app, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
+      const [app, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/database')]);
       const a = app.getApps()[0] || app.initializeApp(FIREBASE);
-      let db; try { db = fs.initializeFirestore(a, { ignoreUndefinedProperties: true }); } catch { db = fs.getFirestore(a); }
+      // Libraries live in the Realtime Database at users/{uid} (its rules let each person read/write only their own).
+      const db = fs.getDatabase(a);
       const au: any = auth.getAuth(a);
       // Load Google's sign-in helper now, not on the first tap: Safari (iPhone) blocks the Google window
       // if anything has to download between the tap and the window opening.
@@ -163,11 +165,12 @@ export class CloudService {
 
   private async follow(uid: string) {
     const { db, mod } = this.fb;
-    const ref = mod.doc(db, 'users', uid);
+    const ref = mod.ref(db, 'users/' + uid);
+    const read = (s: any): Partial<Data> => { try { const v = s.val(); return v?.lib ? JSON.parse(v.lib) : {}; } catch { return {}; } };
     this.syncing.set(true);
     try {
-      const snap = await mod.getDoc(ref);
-      const remote: Partial<Data> = snap.exists() ? snap.data().lib || {} : {};
+      const snap = await mod.get(ref);
+      const remote: Partial<Data> = snap.exists() ? read(snap) : {};
       const linked = localStorage.getItem(LINK) === uid;
       // Already linked: the cloud copy is the truth. First time here: combine this device with the account.
       const d: Data = linked && snap.exists() ? { ...this.snapshot(), ...remote } as Data : this.merge(this.snapshot(), remote);
@@ -179,19 +182,19 @@ export class CloudService {
       this.ready = true;
       if (!linked) this.ui.toast(snap.exists() ? 'Your library is synced' : 'Library saved to your account');
       // Changes made on other devices arrive live.
-      this.unsub = mod.onSnapshot(ref, (s: any) => {
-        if (!s.exists() || s.metadata.hasPendingWrites) return;
-        const r = s.data().lib || {}; const merged = { ...this.snapshot(), ...r };
+      this.unsub = mod.onValue(ref, (s: any) => {
+        if (!s.exists()) return;
+        const r = read(s); const merged = { ...this.snapshot(), ...r };
         const rj = stable(merged); if (rj === this.lastJson) return;
         this.lastJson = rj; this.apply(r);
-      });
+      }, (e: any) => this.fail(e));
     } catch (e) {
       console.warn('Sync failed', e); this.fail(e);
     } finally { this.syncing.set(false); }
   }
 
   private fail(e: any) {
-    const c = String(e?.code || '');
+    const c = String(e?.code || (/permission[_ ]denied/i.test(e?.message || '') ? 'permission-denied' : ''));
     const why = c === 'permission-denied' ? 'The database refused access (permission denied) — its rules are not set up.'
       : c === 'unavailable' || /offline/i.test(e?.message || '') ? "Can't reach the sync server (offline, or blocked by an ad blocker)."
       : c === 'failed-precondition' ? 'The database is not ready yet.'
@@ -204,7 +207,7 @@ export class CloudService {
     if (!this.fb || !this.user()) return;
     const { db, mod } = this.fb;
     this.lastJson = j; this.timer = null;
-    try { await mod.setDoc(mod.doc(db, 'users', this.user()!.uid), { lib: d, updated: mod.serverTimestamp() }); }
+    try { await mod.set(mod.ref(db, 'users/' + this.user()!.uid), { lib: JSON.stringify(d), updated: mod.serverTimestamp() }); }
     catch (e: any) { console.warn('Sync write failed', e); if (!this.syncError()) this.fail(e); }
   }
 
