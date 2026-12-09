@@ -776,6 +776,12 @@ html { background: var(--black); }
 .fp.has-video .fp-bg > .art { display: none; }
 .fp.has-video .fp-bg::after { z-index: 1; background: linear-gradient(180deg, rgba(0,0,0,0.55) 0%, transparent 18%, transparent 45%, rgba(0,0,0,0.75) 75%, rgba(0,0,0,0.9) 100%); }
 .fp.has-video .fp-art { visibility: hidden; }
+/* wide screens: whole video as a tall card, blurred copy behind (no cropping of a phone video) */
+.fp-art-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.fp.wide.has-video .fp-art { visibility: visible; width: auto; height: min(62vh, 620px); aspect-ratio: 9 / 16; border-radius: 18px; }
+.fp.wide.has-video .fp-art > .art { visibility: hidden; }
+.fp.wide.has-video .fp-video { filter: blur(48px) brightness(0.45) saturate(1.3); transform: scale(1.2); }
+.fp.wide.has-video .fp-bg::after { background: radial-gradient(70% 60% at 50% 40%, transparent, rgba(8,8,8,0.7)); }
 .fp.has-video .fp-title, .fp.has-video .fp-top { text-shadow: 0 1px 12px rgba(0,0,0,0.6); }
 .canvas-prev { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #111; }
 

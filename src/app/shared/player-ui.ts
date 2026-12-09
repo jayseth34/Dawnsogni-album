@@ -14,7 +14,7 @@ import { CommentsService } from '../core/comments.service';
   selector: 'ds-player-full', standalone: true, imports: [Art, Ico, Comments],
   template: `
   @if (c(); as c) {
-  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" [class.has-video]="!!canvasSrc()" role="dialog" aria-label="Now playing">
+  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" [class.has-video]="!!canvasSrc()" [class.wide]="wide()" role="dialog" aria-label="Now playing">
     <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" />
       <!-- the song's video fills the whole player (like Spotify's Canvas); the cover card is hidden while it shows -->
       @if (canvasSrc(); as v) { <video class="fp-video" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
@@ -27,7 +27,10 @@ import { CommentsService } from '../core/comments.service';
 
     <div class="fp-body">
       <div class="fp-main">
-        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" /></div>
+        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" />
+          <!-- wide screens: the whole (tall) video as a card here; the background copy is blurred -->
+          @if (wide() && canvasSrc(); as v) { <video class="fp-art-video" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
+        </div>
         <div class="fp-title">
           <div><h2>{{ content.title(c.t, c.r) }}@if (c.t.explicit) { <span class="exp">E</span> }</h2><p>{{ content.raw().artist.name }}@if (p.isPreview()) { <span class="pv">30s preview</span> }</p></div>
           <button class="icon-btn lg like" [class.on]="lib.isLiked(c.t.id)" (click)="like()" aria-label="Like"><ds-ico [name]="lib.isLiked(c.t.id) ? 'heart' : 'heartO'" /></button>
@@ -127,6 +130,9 @@ export class PlayerFull {
   upNext = computed(() => this.p.queue().map((id, i) => ({ i, x: this.content.track(id) })).filter((q) => q.i > this.p.index() && q.x) as any[]);
   /** The song's looping video, only while the full-screen player is open (saves data). */
   canvasSrc = computed(() => { const c = this.c(); return c && this.p.open() && c.t.canvas && c.r.stage !== 'teaser' && this.lib.prefs().canvas !== false && !this.videoFailed().has(c.t.canvas) ? c.t.canvas : ''; });
+  /** Wide (two-column) player: tall videos show whole in a card instead of cropped to fill the window. */
+  wide = signal(matchMedia('(min-width: 1001px)').matches);
+  private wideMq = matchMedia('(min-width: 1001px)').addEventListener('change', (e) => this.wide.set(e.matches));
   /** Videos that couldn't load: fall back to the cover for them. */
   videoFailed = signal(new Set<string>());
   canvasErr(e: Event) {
