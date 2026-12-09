@@ -14,8 +14,14 @@ import { CommentsService } from '../core/comments.service';
   selector: 'ds-player-full', standalone: true, imports: [Art, Ico, Comments],
   template: `
   @if (c(); as c) {
-  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" role="dialog" aria-label="Now playing">
-    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" /></div>
+  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" [class.alive]="!canvasSrc()" role="dialog" aria-label="Now playing">
+    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" />
+      <!-- moving background made from the song's picture and name (when the song has no video of its own) -->
+      @if (!canvasSrc() && p.open()) {
+        <div class="fp-drift" aria-hidden="true"><ds-art [src]="content.art(c.t, c.r)" /></div>
+        <div class="fp-name" aria-hidden="true"><span>{{ content.title(c.t, c.r) }} · {{ content.title(c.t, c.r) }} · </span><span>{{ content.title(c.t, c.r) }} · {{ content.title(c.t, c.r) }} · </span></div>
+      }
+    </div>
     <header class="fp-top">
       <button class="icon-btn" (click)="p.open.set(false)" aria-label="Close player"><ds-ico name="down" /></button>
       <div class="fp-from"><small>Playing from {{ c.r.type }}</small><b (click)="goAlbum()">{{ c.r.displayTitle }}</b></div>
@@ -24,7 +30,7 @@ import { CommentsService } from '../core/comments.service';
 
     <div class="fp-body">
       <div class="fp-main">
-        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" />
+        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" /><i class="fp-sheen" aria-hidden="true"></i>
           @if (canvasSrc(); as v) { <video class="fp-canvas" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
         </div>
         <div class="fp-title">
@@ -75,7 +81,7 @@ import { CommentsService } from '../core/comments.service';
             } @else {
               <div class="ly-actions">
                 <button class="ly-more" (click)="lyrOpen.set(!lyrOpen())" [attr.aria-expanded]="lyrOpen()">{{ lyrOpen() ? 'Show less' : 'Show more' }}</button>
-                <button class="ly-more" (click)="startPick()"><ds-ico name="share" />Share a lyric</button>
+                <button class="ly-more" [disabled]="making()" (click)="quickCard()"><ds-ico name="share" />{{ making() ? 'Creating…' : 'Share a lyric' }}</button>
               </div>
             }
           }
@@ -105,6 +111,7 @@ import { CommentsService } from '../core/comments.service';
         <div class="lc-btns">
           <button class="btn red" (click)="shareCard()"><ds-ico name="share" />Share</button>
           <a class="btn ghost" [href]="k.url" [download]="k.name">Save image</a>
+          <button class="btn ghost" (click)="changeLines()">Change lines</button>
           <button class="btn ghost" (click)="closeCard()">Close</button>
         </div>
       </div>
@@ -208,6 +215,15 @@ export class PlayerFull {
     else this.ui.toast('Up to 4 lines');
   }
   startPick() { this.picked.set(this.line() >= 0 && !this.lyrics().lines[this.line()]?.tag ? [this.line()] : []); this.picking.set(true); this.lyrOpen.set(true); }
+  /** Share a lyric: straight to a card with the line playing now and the next one. */
+  quickCard() {
+    const L = this.lyrics().lines, ok = (i: number) => !!L[i] && !L[i].tag && !L[i].gap && !!L[i].text.trim();
+    let i = this.line(); if (!ok(i)) i = L.findIndex((_, k) => ok(k)); if (i < 0) return;
+    const pick = [i]; for (let k = i + 1; k < L.length && pick.length < 2; k++) { if (ok(k)) pick.push(k); else if (L[k].tag) break; }
+    this.picked.set(pick); this.makeCard();
+  }
+  /** From the card: pick different lines (keeps the current ones selected). */
+  changeLines() { const keep = this.picked(); this.closeCard(); this.startPick(); if (keep.length) this.picked.set(keep); }
   cancelPick() { this.picking.set(false); this.picked.set([]); }
   async makeCard() {
     const c = this.c(); if (!c) return;

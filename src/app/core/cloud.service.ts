@@ -42,6 +42,10 @@ export class CloudService {
   readonly user = signal<CloudUser | null>(null);
   readonly busy = signal(false);
   readonly syncing = signal(false);
+  /** The "sign in to keep your stats" sheet. */
+  readonly prompt = signal(false);
+  /** Instagram / Facebook / TikTok… in-app browsers: Google refuses to sign in inside them. */
+  readonly inApp = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Line\/|Snapchat|musical_ly|TikTok|Twitter|LinkedInApp/i.test(navigator.userAgent);
 
   private fb: any = null;            // { auth, db, mod: { …firebase functions } }
   private unsub: (() => void) | null = null;
@@ -112,18 +116,35 @@ export class CloudService {
     if (this.fb) return this.fb;
     const [app, auth, fs] = await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]);
     const a = app.getApps()[0] || app.initializeApp(FIREBASE);
-    this.fb = { auth: auth.getAuth(a), db: fs.getFirestore(a), mod: { ...auth, ...fs } };
+    let db; try { db = fs.initializeFirestore(a, { ignoreUndefinedProperties: true }); } catch { db = fs.getFirestore(a); }
+    this.fb = { auth: auth.getAuth(a), db, mod: { ...auth, ...fs } };
     return this.fb;
   }
+
+  /**
+   * Get Firebase ready ahead of time. Phones only open the Google window if it opens straight from the tap,
+   * so Firebase must already be loaded by then (call this when a sign-in button comes on screen).
+   */
+  warm() { if (!this.fb && !this.warming) this.warming = this.start().catch(() => { this.warming = null; }); }
+  private warming: Promise<void> | null = null;
+
+  /** Offer sign-in once in a while to listeners who aren't signed in. */
+  maybePrompt() {
+    if (this.user() || localStorage.getItem(LINK)) return;
+    const snooze = +(localStorage.getItem('ds_signin_snooze') || 0);
+    if (Date.now() < snooze) return;
+    this.warm(); this.prompt.set(true);
+  }
+  dismissPrompt() { this.prompt.set(false); localStorage.setItem('ds_signin_snooze', String(Date.now() + 3 * 864e5)); }
 
   /** Load Firebase and follow the signed-in account. */
   private async start() {
     const { auth, mod } = await this.load();
     if (this.started) return; this.started = true;
-    try { await mod.getRedirectResult(auth); } catch {}
     mod.onAuthStateChanged(auth, (u: any) => {
       this.unsub?.(); this.unsub = null; this.ready = false;
       if (!u) { this.user.set(null); localStorage.removeItem(LINK); return; }
+      this.prompt.set(false);
       this.user.set({ uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' });
       this.follow(u.uid);
     });
@@ -167,21 +188,27 @@ export class CloudService {
     catch (e) { console.warn('Sync write failed', e); }
   }
 
-  async signIn() {
+  /** Open Google's sign-in window. Kept free of waits when Firebase is warm, so phones don't block the window. */
+  signIn() {
+    if (this.inApp) { this.ui.toast('Open this page in Chrome or Safari to sign in'); return; }
     this.busy.set(true);
-    try {
-      const { auth, mod } = await this.load();
-      await this.start();
-      const p = new mod.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
-      try { await mod.signInWithPopup(auth, p); }
-      catch (e: any) {
-        if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-this-environment') await mod.signInWithRedirect(auth, p);
-        else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') throw e;
-      }
-    } catch (e: any) {
+    const go = (fb: any) => {
+      const p = new fb.mod.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+      return fb.mod.signInWithPopup(fb.auth, p);
+    };
+    const run: Promise<unknown> = this.fb ? go(this.fb) : this.load().then(go);
+    if (!this.started) this.start().catch(() => {});
+    run.catch((e: any) => {
+      const c = e?.code || '';
+      if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request' || c === 'auth/user-cancelled') return;
       console.warn('Sign-in failed', e);
-      this.ui.toast(e?.code === 'auth/unauthorized-domain' ? 'Sign-in is not enabled for this address yet' : "Couldn't sign in. Please try again.");
-    } finally { this.busy.set(false); }
+      this.ui.toast(
+        c === 'auth/popup-blocked' ? 'Your browser blocked the Google window. Tap Continue with Google again.' :
+        c === 'auth/unauthorized-domain' ? 'Sign-in is not enabled for this address yet' :
+        c === 'auth/network-request-failed' ? 'No connection. Check your internet and try again.' :
+        c === 'auth/operation-not-supported-in-this-environment' || c === 'auth/web-storage-unsupported' ? 'Sign-in needs a normal browser window (not private mode).' :
+        "Couldn't sign in. Please try again.");
+    }).finally(() => this.busy.set(false));
   }
 
   /** Sign out. Your library stays on this device; it's still safe in your account. */

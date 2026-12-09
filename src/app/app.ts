@@ -7,12 +7,13 @@ import { CloudService } from './core/cloud.service';
 import { PlayerService } from './core/player.service';
 import { Ico } from './shared/shared';
 import { Overlays, PlayerFull, PlayerMini } from './shared/player-ui';
+import { SignInSheet } from './shared/signin';
 
 const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases', 'Releases', 'spark'], ['/library', 'Library', 'lib'], ['/profile', 'Profile', 'user']] as const;
 
 @Component({
   selector: 'app-root', standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Ico, PlayerFull, PlayerMini, Overlays],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Ico, PlayerFull, PlayerMini, Overlays, SignInSheet],
   template: `
   @if (!content.loaded()) {
     <div class="splash"><img src="assets/ds-logo-dark.png" alt="Dawn Sogni" /><i></i></div>
@@ -46,6 +47,7 @@ const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases'
     </nav>
   </div>
   <ds-player-full />
+  @if (!admin()) { <ds-signin-sheet /> }
   }
   <ds-overlays />`
 })
@@ -57,6 +59,9 @@ export class App {
   admin = signal(location.hash.startsWith('#/admin'));
   constructor() {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e: any) => this.admin.set(e.urlAfterRedirects.startsWith('/admin')));
+    // Invite listeners who aren't signed in to sign in (not on the admin page, not over the open player).
+    const ask = () => (this.admin() || this.player.open() ? setTimeout(ask, 20000) : this.cloud.maybePrompt());
+    setTimeout(ask, 8000);
   }
   routed() { this.anim.set(false); requestAnimationFrame(() => { this.anim.set(true); scrollTo({ top: 0 }); }); }
 }
