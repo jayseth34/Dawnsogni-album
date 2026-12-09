@@ -30,6 +30,11 @@ type Data = {
 };
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+const FIELDS = ['liked', 'saved', 'reminders', 'playlists', 'history', 'seconds', 'profile', 'prefs'] as const;
+type Field = typeof FIELDS[number];
+/** Parts that only grow while listening: when two devices change them at once, combine instead of overwriting. */
+const mergeSeconds = (a: Record<string, number>, b: Record<string, number>) => { const o = { ...b }; for (const [k, v] of Object.entries(a)) o[k] = Math.max(o[k] || 0, v); return o; };
+const mergeHistory = (a: HistoryItem[], b: HistoryItem[]) => { const seen = new Set<string>(); return [...a, ...b].filter((h) => { const k = h.trackId + '@' + h.at; return seen.has(k) ? false : (seen.add(k), true); }).sort((x, y) => y.at - x.at).slice(0, 500); };
 /** JSON with object keys sorted, so the same data always gives the same text (the database may reorder fields). */
 const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === 'object' && !Array.isArray(x)
   ? Object.keys(x).sort().reduce((o: any, k) => ((o[k] = x[k]), o), {}) : x);
@@ -55,7 +60,10 @@ export class CloudService {
 
   private fb: any = null;            // { auth, db, mod: { …firebase functions } }
   private unsub: (() => void) | null = null;
-  private lastJson = '';             // the last state written to / read from the cloud (stops echo loops)
+  /** Per part of the library: what the cloud holds as far as this device knows (stops echo loops, and lets a
+   *  device save only the parts it changed — so e.g. one phone saving listening time can't undo an unlike made elsewhere). */
+  private known: Partial<Record<Field, string>> = {};
+  private legacy = false;            // the cloud still holds the old all-in-one copy (users/{uid}/lib)
   private ready = false;             // the first cloud read has been applied
   private timer: any;
 
@@ -67,11 +75,10 @@ export class CloudService {
       if (!this.user()) return;
       untracked(() => {
         if (!this.ready) return;
-        const j = stable(d); if (j === this.lastJson) return;
+        const changed = FIELDS.filter((f) => stable(d[f]) !== this.known[f]); if (!changed.length) return;
         // Likes, playlists, profile…: save within 1.5 s. Listening time and history tick every second while
         // a song plays, so those are saved at most once a minute (keeps well inside Firebase's free daily limits).
-        const light = (x: any) => stable({ ...x, seconds: 0, history: 0 });
-        const important = !this.lastJson || light(d) !== light(JSON.parse(this.lastJson));
+        const important = changed.some((f) => f !== 'seconds' && f !== 'history');
         if (important) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 1500); }
         else if (!this.timer) this.timer = setTimeout(() => this.flush(), 60000);
       });
@@ -82,7 +89,7 @@ export class CloudService {
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && out());
   }
 
-  private flush() { clearTimeout(this.timer); this.timer = null; const d = this.snapshot(); return this.push(d, stable(d)); }
+  private flush() { clearTimeout(this.timer); this.timer = null; return this.push(); }
 
   private snapshot(): Data {
     const l = this.lib;
@@ -169,27 +176,45 @@ export class CloudService {
   private async follow(uid: string) {
     const { db, mod } = this.fb;
     const ref = mod.ref(db, 'users/' + uid);
-    const read = (s: any): Partial<Data> => { try { const v = s.val(); return v?.lib ? JSON.parse(v.lib) : {}; } catch { return {}; } };
+    // Stored as users/{uid}/f/{part} = JSON text (older versions kept everything in users/{uid}/lib).
+    const read = (s: any): Partial<Data> => {
+      const v = s.val() || {}, out: any = {};
+      if (v.lib) { try { Object.assign(out, JSON.parse(v.lib)); } catch {} }
+      for (const f of FIELDS) if (typeof v.f?.[f] === 'string') { try { out[f] = JSON.parse(v.f[f]); } catch {} }
+      return out;
+    };
     this.syncing.set(true);
     try {
       const snap = await mod.get(ref);
       const remote: Partial<Data> = snap.exists() ? read(snap) : {};
+      this.legacy = !!snap.val()?.lib;
       const linked = localStorage.getItem(LINK) === uid;
       // Already linked: the cloud copy is the truth. First time here: combine this device with the account.
       const d: Data = linked && snap.exists() ? { ...this.snapshot(), ...remote } as Data : this.merge(this.snapshot(), remote);
       this.apply(d);
-      const j = stable(this.snapshot());
-      if (j !== stable({ ...this.snapshot(), ...remote })) await this.push(this.snapshot(), j);
-      this.lastJson = j; this.syncError.set('');
+      this.known = {};
+      // Moving from the old all-in-one copy: write every part, so nothing is lost when the old copy is removed.
+      if (!this.legacy) for (const f of FIELDS) if (f in remote) this.known[f] = stable((remote as any)[f]);
+      await this.push();                 // saves only the parts that differ from the cloud
+      this.syncError.set('');
       localStorage.setItem(LINK, uid);
       this.ready = true;
       if (!linked) this.ui.toast(snap.exists() ? 'Your library is synced' : 'Library saved to your account');
-      // Changes made on other devices arrive live.
+      // Changes made on other devices arrive live; only the parts that changed there are taken.
       this.unsub = mod.onValue(ref, (s: any) => {
         if (!s.exists()) return;
-        const r = read(s); const merged = { ...this.snapshot(), ...r };
-        const rj = stable(merged); if (rj === this.lastJson) return;
-        this.lastJson = rj; this.apply(r);
+        const r: any = read(s), local: any = this.snapshot(), take: any = {};
+        for (const f of FIELDS) {
+          if (!(f in r)) continue;
+          const rj = stable(r[f]); if (rj === this.known[f]) continue;
+          const pending = stable(local[f]) !== this.known[f];       // this device changed it too, not saved yet
+          this.known[f] = rj;
+          if (!pending) take[f] = r[f];
+          else if (f === 'seconds') take[f] = mergeSeconds(local.seconds, r.seconds);
+          else if (f === 'history') take[f] = mergeHistory(local.history, r.history);
+          // other parts: keep this device's newer change; it is saved in a moment
+        }
+        if (Object.keys(take).length) this.apply(take);
       }, (e: any) => this.fail(e));
     } catch (e) {
       console.warn('Sync failed', e); this.fail(e);
@@ -206,12 +231,18 @@ export class CloudService {
     this.ui.toast("Couldn't sync: " + (c || 'error'));
   }
 
-  private async push(d: Data, j: string) {
+  /** Save the parts of the library that differ from what the cloud holds. */
+  private async push() {
     if (!this.fb || !this.user()) return;
     const { db, mod } = this.fb;
-    this.lastJson = j; this.timer = null;
-    try { await mod.set(mod.ref(db, 'users/' + this.user()!.uid), { lib: JSON.stringify(d), updated: mod.serverTimestamp() }); }
-    catch (e: any) { console.warn('Sync write failed', e); if (!this.syncError()) this.fail(e); }
+    this.timer = null;
+    const d: any = this.snapshot(), upd: any = {}, was = { ...this.known };
+    for (const f of FIELDS) { const j = stable(d[f]); if (j !== this.known[f]) { upd['f/' + f] = j; this.known[f] = j; } }
+    if (this.legacy) upd['lib'] = null;  // retire the old all-in-one copy
+    if (!Object.keys(upd).length) return;
+    upd['updated'] = mod.serverTimestamp();
+    try { await mod.update(mod.ref(db, 'users/' + this.user()!.uid), upd); this.legacy = false; }
+    catch (e: any) { this.known = was; console.warn('Sync write failed', e); if (!this.syncError()) this.fail(e); }
   }
 
   /** Open Google's sign-in window. Kept free of waits when Firebase is warm, so phones don't block the window. */
