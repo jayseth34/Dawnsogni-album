@@ -14,6 +14,9 @@ const FIREBASE = {
   databaseURL: 'https://dawn-sogni-album-default-rtdb.asia-southeast1.firebasedatabase.app'
 };
 
+/** Google sign-in client of the Firebase project (used by Google's own "Sign in with Google" button). */
+const GOOGLE_CLIENT_ID = '1086146053068-6sfv0rhc5h351j9dv91dcpoha89j7hiu.apps.googleusercontent.com';
+
 /** The id of the account this device's library is linked to (set after the first sign-in merge). */
 const LINK = 'ds_cloud_uid';
 
@@ -239,7 +242,46 @@ export class CloudService {
     if (!this.fb) return;
     if (this.timer) await this.flush();
     await this.fb.mod.signOut(this.fb.auth);
+    try { (window as any).google?.accounts?.id?.disableAutoSelect(); } catch {}
     localStorage.removeItem(LINK);
     this.ui.toast('Signed out');
+  }
+
+  /* ---- Google's own "Sign in with Google" button ----
+     Google draws the button and opens its own window, which Safari on iPhone allows (it blocks windows a site
+     opens after any delay). Google hands back a sign-in token, which signs in to Firebase without any window. */
+  private gis: Promise<any> | null = null;
+  loadGoogle(): Promise<any> {
+    return (this.gis ||= new Promise((ok, no) => {
+      const ready = () => {
+        const id = (window as any).google?.accounts?.id; if (!id) return no(new Error('Google sign-in unavailable'));
+        id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: (r: any) => this.withGoogleToken(r?.credential),
+          ux_mode: 'popup', auto_select: false, itp_support: true, use_fedcm_for_button: true });
+        ok(id);
+      };
+      if ((window as any).google?.accounts?.id) return ready();
+      const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+      sc.onload = ready; sc.onerror = () => { this.gis = null; no(new Error('Could not load Google sign-in')); };
+      document.head.append(sc);
+    }));
+  }
+  /** Put Google's button into el (width in px, Google allows 200–400). */
+  async renderGoogleButton(el: HTMLElement, width: number) {
+    const id = await this.loadGoogle();
+    el.innerHTML = '';
+    id.renderButton(el, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'left',
+      width: Math.max(200, Math.min(400, Math.round(width))) });
+  }
+  private async withGoogleToken(token?: string) {
+    if (!token) return;
+    this.busy.set(true);
+    try {
+      const fb = await this.load();
+      if (!this.started) await this.start();
+      await fb.mod.signInWithCredential(fb.auth, fb.mod.GoogleAuthProvider.credential(token));
+    } catch (e: any) {
+      console.warn('Sign-in failed', e);
+      this.ui.toast(e?.code === 'auth/network-request-failed' ? 'No connection. Check your internet and try again.' : "Couldn't sign in. Please try again.");
+    } finally { this.busy.set(false); }
   }
 }

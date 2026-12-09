@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { CloudService } from '../core/cloud.service';
 import { UiService } from '../core/ui.service';
 import { Ico } from './shared';
@@ -15,12 +15,24 @@ const G_LOGO = `<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path
       <button class="btn ghost sm" type="button" (click)="copy()"><ds-ico name="share" />Copy link</button>
     </div>
   } @else {
-    <button class="btn g-btn" type="button" [disabled]="cloud.busy()" (click)="cloud.signIn()">${G_LOGO}{{ cloud.busy() ? 'Signing in…' : 'Continue with Google' }}</button>
+    <!-- Google's own button (works on iPhone); our button only if Google's script can't load -->
+    <div class="gsi-slot" #slot [class.busy]="cloud.busy()" [hidden]="fallback()"></div>
+    @if (cloud.busy()) { <p class="gsi-busy">Signing in…</p> }
+    @if (fallback()) {
+      <button class="btn g-btn" type="button" [disabled]="cloud.busy()" (click)="cloud.signIn()">${G_LOGO}{{ cloud.busy() ? 'Signing in…' : 'Continue with Google' }}</button>
+    }
   }`
 })
-export class GoogleButton {
+export class GoogleButton implements AfterViewInit {
   cloud = inject(CloudService); ui = inject(UiService);
+  slot = viewChild<ElementRef<HTMLElement>>('slot');
+  fallback = signal(false);
   constructor() { this.cloud.warm(); }
+  ngAfterViewInit() {
+    const el = this.slot()?.nativeElement; if (!el) return;
+    const w = el.parentElement?.clientWidth || 320;
+    this.cloud.renderGoogleButton(el, w).catch(() => this.fallback.set(true));
+  }
   copy() { navigator.clipboard?.writeText(location.href).then(() => this.ui.toast('Link copied — paste it in Chrome or Safari'), () => {}); }
 }
 
