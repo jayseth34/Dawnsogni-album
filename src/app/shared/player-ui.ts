@@ -14,14 +14,8 @@ import { CommentsService } from '../core/comments.service';
   selector: 'ds-player-full', standalone: true, imports: [Art, Ico, Comments],
   template: `
   @if (c(); as c) {
-  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" [class.alive]="!canvasSrc()" role="dialog" aria-label="Now playing">
-    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" />
-      <!-- moving background made from the song's picture and name (when the song has no video of its own) -->
-      @if (!canvasSrc() && p.open()) {
-        <div class="fp-drift" aria-hidden="true"><ds-art [src]="content.art(c.t, c.r)" /></div>
-        <div class="fp-name" aria-hidden="true"><span>{{ content.title(c.t, c.r) }} · {{ content.title(c.t, c.r) }} · </span><span>{{ content.title(c.t, c.r) }} · {{ content.title(c.t, c.r) }} · </span></div>
-      }
-    </div>
+  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" role="dialog" aria-label="Now playing">
+    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" /></div>
     <header class="fp-top">
       <button class="icon-btn" (click)="p.open.set(false)" aria-label="Close player"><ds-ico name="down" /></button>
       <div class="fp-from"><small>Playing from {{ c.r.type }}</small><b (click)="goAlbum()">{{ c.r.displayTitle }}</b></div>
@@ -30,7 +24,7 @@ import { CommentsService } from '../core/comments.service';
 
     <div class="fp-body">
       <div class="fp-main">
-        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" /><i class="fp-sheen" aria-hidden="true"></i>
+        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" />
           @if (canvasSrc(); as v) { <video class="fp-canvas" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
         </div>
         <div class="fp-title">

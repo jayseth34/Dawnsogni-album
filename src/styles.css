@@ -892,30 +892,5 @@ html { background: var(--black); }
 @keyframes si-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes fade { from { opacity: 0; } }
 
-/* ---------- moving background from the song's picture and name (songs without a video) ---------- */
-.fp-drift { position: absolute; inset: -20%; opacity: 0.55; mix-blend-mode: screen; pointer-events: none; }
-.fp-drift .art { width: 100%; height: 100%; background: none; filter: blur(70px) saturate(1.8) brightness(0.45); }
-.fp.alive .fp-bg > .art { animation: fp-breathe 14s ease-in-out infinite alternate; }
-.fp.alive .fp-drift { animation: fp-drift 26s ease-in-out infinite alternate; }
-.fp-name { position: absolute; left: 0; top: 50%; translate: 0 -50%; display: flex; white-space: nowrap; pointer-events: none; z-index: 0;
-  font-family: var(--gothic); font-weight: 800; text-transform: uppercase; font-size: clamp(90px, 22vh, 240px); line-height: 1; letter-spacing: -0.02em;
-  color: transparent; -webkit-text-stroke: 1.5px rgba(242, 239, 235, 0.11); animation: fp-name 60s linear infinite; }
-.fp-name span { padding-right: 0.4em; }
-.fp.alive .fp-art .art img { animation: fp-kenburns 22s ease-in-out infinite alternate; transform-origin: 40% 40%; }
-.fp-sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.13) 50%, transparent 65%);
-  background-size: 250% 100%; background-position: 150% 0; opacity: 0; }
-.fp.alive .fp-sheen { opacity: 1; animation: fp-sheen 9s ease-in-out infinite; }
-.fp.alive .fp-canvas ~ .fp-sheen, .fp:not(.alive) .fp-sheen { display: none; }
-/* only moves while the song plays */
-.fp:not(.playing) .fp-bg > .art, .fp:not(.playing) .fp-drift, .fp:not(.playing) .fp-name,
-.fp:not(.playing) .fp-art .art img, .fp:not(.playing) .fp-sheen { animation-play-state: paused; }
-.reduce-motion .fp-drift, .reduce-motion .fp-name, .reduce-motion .fp-sheen { display: none; }
-.reduce-motion .fp.alive .fp-bg > .art, .reduce-motion .fp.alive .fp-art .art img { animation: none; }
-@media (prefers-reduced-motion: reduce) { .fp-drift, .fp-name, .fp-sheen { display: none; } .fp.alive .fp-art .art img, .fp.alive .fp-bg > .art { animation: none; } }
-@keyframes fp-breathe { from { transform: scale(1.3) rotate(0deg); } to { transform: scale(1.55) rotate(8deg); } }
-@keyframes fp-drift { 0% { transform: translate(-12%, -8%) rotate(0deg) scale(1); } 50% { transform: translate(10%, 6%) rotate(40deg) scale(1.2); } 100% { transform: translate(-4%, 12%) rotate(80deg) scale(1.05); } }
-@keyframes fp-name { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@keyframes fp-kenburns { 0% { transform: scale(1) translate(0, 0); } 50% { transform: scale(1.1) translate(-2%, 1.5%); } 100% { transform: scale(1.16) translate(2%, -2%); } }
-@keyframes fp-sheen { 0%, 55% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
 .acct > .acct-ph { flex: none; }
 .pf-card .acct small { white-space: normal; }
