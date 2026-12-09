@@ -23,7 +23,7 @@ export class LibraryService {
   readonly reminders = stored<string[]>('reminders', []);
   readonly seconds = stored<Record<string, number>>('seconds', {});   // listening time per track
   readonly profile = stored<Profile>('profile', { name: '', avatar: '' });
-  readonly prefs = stored<Prefs>('prefs', { autoplay: true, reduceMotion: false, showExplicit: true });
+  readonly prefs = stored<Prefs>('prefs', { autoplay: true, reduceMotion: false, showExplicit: true, canvas: true });
 
   readonly recent = computed(() => {
     const seen = new Set<string>(), out: string[] = [];

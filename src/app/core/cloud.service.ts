@@ -22,7 +22,7 @@ export interface CloudUser { uid: string; name: string; email: string; photo: st
 type Data = {
   liked: string[]; saved: string[]; reminders: string[]; playlists: Playlist[]; history: HistoryItem[];
   seconds: Record<string, number>; profile: { name: string; avatar: string };
-  prefs: { autoplay: boolean; reduceMotion: boolean; showExplicit: boolean };
+  prefs: { autoplay: boolean; reduceMotion: boolean; showExplicit: boolean; canvas?: boolean };
 };
 
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];

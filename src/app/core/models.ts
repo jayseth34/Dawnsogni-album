@@ -60,4 +60,4 @@ export interface ViewRelease extends Release {
 export interface Playlist { id: string; name: string; trackIds: string[]; created: number; }
 export interface HistoryItem { trackId: string; at: number; }
 export interface Profile { name: string; avatar: string; }
-export interface Prefs { autoplay: boolean; reduceMotion: boolean; showExplicit: boolean; }
+export interface Prefs { autoplay: boolean; reduceMotion: boolean; showExplicit: boolean; canvas?: boolean; }  // canvas: show song videos in the player

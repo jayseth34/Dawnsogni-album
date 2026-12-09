@@ -14,8 +14,11 @@ import { CommentsService } from '../core/comments.service';
   selector: 'ds-player-full', standalone: true, imports: [Art, Ico, Comments],
   template: `
   @if (c(); as c) {
-  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" role="dialog" aria-label="Now playing">
-    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" /></div>
+  <div class="fp" [class.open]="p.open()" [class.playing]="p.playing()" [class.has-video]="!!canvasSrc()" role="dialog" aria-label="Now playing">
+    <div class="fp-bg"><ds-art [src]="content.art(c.t, c.r)" />
+      <!-- the song's video fills the whole player (like Spotify's Canvas); the cover card is hidden while it shows -->
+      @if (canvasSrc(); as v) { <video class="fp-video" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
+    </div>
     <header class="fp-top">
       <button class="icon-btn" (click)="p.open.set(false)" aria-label="Close player"><ds-ico name="down" /></button>
       <div class="fp-from"><small>Playing from {{ c.r.type }}</small><b (click)="goAlbum()">{{ c.r.displayTitle }}</b></div>
@@ -24,9 +27,7 @@ import { CommentsService } from '../core/comments.service';
 
     <div class="fp-body">
       <div class="fp-main">
-        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" />
-          @if (canvasSrc(); as v) { <video class="fp-canvas" [src]="v" [muted]="true" loop autoplay playsinline disablepictureinpicture aria-hidden="true" (error)="canvasErr($event)"></video> }
-        </div>
+        <div class="fp-art"><ds-art [src]="content.art(c.t, c.r)" [alt]="content.title(c.t, c.r)" /></div>
         <div class="fp-title">
           <div><h2>{{ content.title(c.t, c.r) }}@if (c.t.explicit) { <span class="exp">E</span> }</h2><p>{{ content.raw().artist.name }}@if (p.isPreview()) { <span class="pv">30s preview</span> }</p></div>
           <button class="icon-btn lg like" [class.on]="lib.isLiked(c.t.id)" (click)="like()" aria-label="Like"><ds-ico [name]="lib.isLiked(c.t.id) ? 'heart' : 'heartO'" /></button>
@@ -125,8 +126,14 @@ export class PlayerFull {
   });
   upNext = computed(() => this.p.queue().map((id, i) => ({ i, x: this.content.track(id) })).filter((q) => q.i > this.p.index() && q.x) as any[]);
   /** The song's looping video, only while the full-screen player is open (saves data). */
-  canvasSrc = computed(() => { const c = this.c(); return c && this.p.open() && c.t.canvas && c.r.stage !== 'teaser' ? c.t.canvas : ''; });
-  canvasErr(e: Event) { const v = e.target as HTMLVideoElement, alt = !v.dataset['raw'] && rawUrl(v.src); if (alt) { v.dataset['raw'] = '1'; v.src = alt; } else v.remove(); }
+  canvasSrc = computed(() => { const c = this.c(); return c && this.p.open() && c.t.canvas && c.r.stage !== 'teaser' && this.lib.prefs().canvas !== false && !this.videoFailed().has(c.t.canvas) ? c.t.canvas : ''; });
+  /** Videos that couldn't load: fall back to the cover for them. */
+  videoFailed = signal(new Set<string>());
+  canvasErr(e: Event) {
+    const v = e.target as HTMLVideoElement, alt = !v.dataset['raw'] && rawUrl(v.src);
+    if (alt) { v.dataset['raw'] = '1'; v.src = alt; return; }
+    const c = this.c(); if (c?.t.canvas) this.videoFailed.set(new Set([...this.videoFailed(), c.t.canvas]));
+  }
   hasLyrics = computed(() => !!this.lyrics().lines.length && this.c()?.r.stage !== 'teaser');
   lyrOpen = signal(false);
   private lastScroll = 0; private viewKey = '';

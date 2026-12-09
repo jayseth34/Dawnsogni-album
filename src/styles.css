@@ -771,7 +771,12 @@ html { background: var(--black); }
 
 /* ---------- song video (loops in the full-screen player) ---------- */
 .fp-art { position: relative; }
-.fp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: transparent; }
+/* full-screen song video (Spotify Canvas style) */
+.fp-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.fp.has-video .fp-bg > .art { display: none; }
+.fp.has-video .fp-bg::after { z-index: 1; background: linear-gradient(180deg, rgba(0,0,0,0.55) 0%, transparent 18%, transparent 45%, rgba(0,0,0,0.75) 75%, rgba(0,0,0,0.9) 100%); }
+.fp.has-video .fp-art { visibility: hidden; }
+.fp.has-video .fp-title, .fp.has-video .fp-top { text-shadow: 0 1px 12px rgba(0,0,0,0.6); }
 .canvas-prev { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #111; }
 
 /* ---------- Google account (profile) ---------- */

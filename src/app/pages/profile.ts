@@ -81,6 +81,7 @@ import { GoogleButton } from '../shared/signin';
     <div class="pf-card">
       <h3>Preferences</h3>
       <label class="toggle"><span>Autoplay next track<small>Keep playing when a track ends</small></span><input type="checkbox" [checked]="lib.prefs().autoplay" (change)="pref('autoplay', $event)" /><i></i></label>
+      <label class="toggle"><span>Song videos<small>Play a song's video full screen in the player</small></span><input type="checkbox" [checked]="lib.prefs().canvas !== false" (change)="pref('canvas', $event)" /><i></i></label>
       <label class="toggle"><span>Reduce motion<small>Fewer animations</small></span><input type="checkbox" [checked]="lib.prefs().reduceMotion" (change)="pref('reduceMotion', $event)" /><i></i></label>
     </div>
 
@@ -117,7 +118,7 @@ export class ProfilePage {
   mins = (s: number) => (s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s');
 
   setName(name: string) { this.lib.profile.set({ ...this.lib.profile(), name: name.trim() }); this.ui.toast('Saved'); }
-  pref(k: 'autoplay' | 'reduceMotion', e: Event) { this.lib.prefs.set({ ...this.lib.prefs(), [k]: (e.target as HTMLInputElement).checked }); }
+  pref(k: 'autoplay' | 'reduceMotion' | 'canvas', e: Event) { this.lib.prefs.set({ ...this.lib.prefs(), [k]: (e.target as HTMLInputElement).checked }); }
   avatar(e: Event) {
     const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
     const img = new Image(); img.onload = () => {
