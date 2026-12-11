@@ -4,7 +4,7 @@
    - content.json: network first, the saved copy when offline.
    - Cover images in media/: served from the phone, refreshed in the background.
    - Audio and video are never touched here (downloads use their own "ds-audio" store; streaming needs range requests). */
-const SHELL = 'ds-shell-v1', MEDIA = 'ds-img-v1';
+const SHELL = 'ds-shell-v2', MEDIA = 'ds-img-v2';
 const PRECACHE = ['./', 'index.html', 'manifest.webmanifest', 'assets/icon-192.png', 'assets/ds-logo-dark.png',
   'assets/fonts/outfit-400.woff2', 'assets/fonts/outfit-500.woff2', 'assets/fonts/outfit-600.woff2', 'assets/fonts/syne-800.woff2'];
 

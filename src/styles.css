@@ -690,10 +690,9 @@ html { background: var(--black); }
 }
 
 /* ================= NAVBAR (top bar, phone dock) ================= */
-/* Logo: bigger, still, lines thickened slightly and lit with a soft red glow so it reads on black. */
+/* Logo: the brand logo exactly as supplied (no outline, glow or tint). */
 .logo { perspective: none; display: flex; align-items: center; }
-.logo img { width: auto; height: 40px; animation: none;
-  filter: drop-shadow(0.5px 0 0 #F2EFEB) drop-shadow(-0.5px 0 0 #F2EFEB) drop-shadow(0 0.5px 0 #F2EFEB) drop-shadow(0 0 14px rgba(var(--red-rgb), 0.55)); }
+.logo img { width: auto; height: 40px; animation: none; filter: none; }
 .top { height: 68px; background: rgba(8, 8, 8, 0.9); border-bottom: 0; box-shadow: none; }
 .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(var(--red-rgb), 0.55) 30%, rgba(var(--red-rgb), 0.55) 70%, transparent); }
@@ -882,7 +881,7 @@ html { background: var(--black); }
   background: radial-gradient(120% 70% at 50% 0%, rgba(var(--red-rgb), 0.35), transparent 60%), #121212; box-shadow: 0 40px 100px -20px #000, inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   animation: pop 0.3s var(--ease); }
 .si-x { position: absolute; top: 12px; right: 12px; }
-.si-logo { width: 150px; margin: 4px auto 14px; display: block; filter: drop-shadow(0 6px 18px rgba(var(--red-rgb), 0.5)); }
+.si-logo { width: 150px; margin: 4px auto 14px; display: block; }
 .si-sheet h2 { margin: 0; font-family: var(--gothic); font-weight: 800; text-transform: uppercase; font-size: 28px; letter-spacing: -0.01em; }
 .si-sub { margin: 8px auto 18px; max-width: 320px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
 .si-list { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 10px; text-align: left; }
