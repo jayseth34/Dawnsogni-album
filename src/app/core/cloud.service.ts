@@ -152,7 +152,7 @@ export class CloudService {
 
   /** Offer sign-in once in a while to listeners who aren't signed in. */
   maybePrompt() {
-    if (this.user() || localStorage.getItem(LINK)) return;
+    if (this.user() || localStorage.getItem(LINK) || navigator.onLine === false) return;   // can't sign in offline
     const snooze = +(localStorage.getItem('ds_signin_snooze') || 0);
     if (Date.now() < snooze) return;
     this.warm(); this.prompt.set(true);

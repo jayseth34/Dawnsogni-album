@@ -57,15 +57,20 @@ export class LibraryService {
   renamePlaylist(pid: string, name: string) { this.playlists.set(this.playlists().map((p) => p.id === pid ? { ...p, name } : p)); }
   deletePlaylist(pid: string) { this.playlists.set(this.playlists().filter((p) => p.id !== pid)); }
 
-  /* Offline downloads: the audio file is stored in the browser's cache. */
-  async download(trackId: string, url: string) {
+  /* Offline downloads: the song (plus its cover and song video) is stored in the browser's cache. */
+  async download(trackId: string, url: string, extras: (string | undefined | null)[] = []) {
     const cache = await caches.open('ds-audio');
     const res = await fetch(url); if (!res.ok) throw new Error('Download failed');
     await cache.put(url, res);
+    for (const x of extras) {   // cover / video: best effort, never blocks the song
+      if (!x || x.startsWith('http') && !x.startsWith(location.origin)) continue;
+      try { const r = await fetch(x); if (r.ok) await cache.put(x, r); } catch {}
+    }
     if (!this.downloaded().includes(trackId)) this.downloaded.set([trackId, ...this.downloaded()]);
+    try { await (navigator as any).storage?.persist?.(); } catch {}   // ask the browser not to clear downloads
   }
-  async removeDownload(trackId: string, url: string) {
-    try { (await caches.open('ds-audio')).delete(url); } catch {}
+  async removeDownload(trackId: string, url: string, extras: (string | undefined | null)[] = []) {
+    try { const c = await caches.open('ds-audio'); await c.delete(url); for (const x of extras) if (x) await c.delete(x); } catch {}
     this.downloaded.set(this.downloaded().filter((x) => x !== trackId));
   }
   async offlineUrl(url: string): Promise<string | null> {

@@ -8,6 +8,7 @@ import { PlayerService } from './core/player.service';
 import { Ico } from './shared/shared';
 import { Overlays, PlayerFull, PlayerMini } from './shared/player-ui';
 import { SignInSheet } from './shared/signin';
+import { UiService } from './core/ui.service';
 
 const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases', 'Releases', 'spark'], ['/library', 'Library', 'lib'], ['/profile', 'Profile', 'user']] as const;
 
@@ -39,6 +40,7 @@ const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases'
       <router-outlet (activate)="routed()" />
     </main>
 
+    @if (!ui.online()) { <div class="offline-pill" role="status">Offline · downloaded songs play</div> }
     <ds-player-mini />
     <nav class="tabs-bottom">
       @for (t of tabs; track t[0]) {
@@ -53,7 +55,7 @@ const TABS = [['/', 'Home', 'home'], ['/albums', 'Albums', 'disc'], ['/releases'
 })
 export class App {
   content = inject(ContentService); lib = inject(LibraryService); player = inject(PlayerService); router = inject(Router);
-  cloud = inject(CloudService);   // starts syncing straight away for signed-in listeners
+  cloud = inject(CloudService); ui = inject(UiService);   // starts syncing straight away for signed-in listeners
   tabs = TABS;
   anim = signal(false);
   admin = signal(location.hash.startsWith('#/admin'));

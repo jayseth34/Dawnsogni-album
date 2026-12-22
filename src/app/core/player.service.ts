@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { ContentService, rawUrl } from './content.service';
 import { LibraryService } from './library.service';
 import { Track, ViewRelease } from './models';
+import { UiService } from './ui.service';
 
 export const PREVIEW_SECONDS = 30;
 export type Repeat = 'off' | 'all' | 'one';
@@ -12,7 +13,7 @@ interface Saved { queue: string[]; index: number; time: number; playing: boolean
 @Injectable({ providedIn: 'root' })
 export class PlayerService {
   private content = inject(ContentService);
-  private lib = inject(LibraryService);
+  private lib = inject(LibraryService); private ui = inject(UiService);
   readonly audio = new Audio();
 
   readonly queue = signal<string[]>([]);       // track ids
@@ -78,6 +79,11 @@ export class PlayerService {
   playList(ids: string[], startId?: string, shuffle = false): void {
     ids = ids.filter((id) => this.content.track(id) && !this.content.isLocked(this.content.track(id)!.r));
     if (!ids.length) return;
+    if (navigator.onLine === false) {   // offline: only downloaded songs can play, so queue just those
+      const dl = new Set(this.lib.downloaded());
+      if ((startId && !dl.has(startId)) || !ids.some((id) => dl.has(id))) { this.ui.toast('You’re offline — only downloaded songs play without internet'); return; }
+      ids = ids.filter((id) => dl.has(id));
+    }
     if (shuffle) { ids = [...ids].sort(() => Math.random() - 0.5); this.shuffle.set(true); }
     this.queue.set(ids);
     this.load(Math.max(0, startId ? ids.indexOf(startId) : 0));
@@ -157,6 +163,8 @@ export class PlayerService {
 
   private async load(i: number, opt: { at?: number; play?: boolean; log?: boolean } = {}) {
     const { at = 0, play = true, log = true } = opt;
+    const id = this.queue()[i];
+    if (id && navigator.onLine === false && !this.lib.downloaded().includes(id)) { this.ui.toast('You’re offline — only downloaded songs play without internet'); return; }
     this.index.set(i);
     const c = this.current(); if (!c) return;
     const a = this.audio; delete a.dataset['raw'];
@@ -184,7 +192,8 @@ export class PlayerService {
     let h = 7; for (const ch of t.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     this.peaks.set(Array.from({ length: N }, (_, i) => { h = (h * 1103515245 + 12345) >>> 0; return 0.25 + (((h >>> 8) % 1000) / 1000) * 0.7 * (0.6 + 0.4 * Math.sin(i / 6)); }));
     try {
-      let res = await fetch(t.audio); if (!res.ok && rawUrl(t.audio)) res = await fetch(rawUrl(t.audio)!);
+      let res = (await caches.open('ds-audio').then((c) => c.match(t.audio)).catch(() => undefined)) || await fetch(t.audio);
+      if (!res.ok && rawUrl(t.audio)) res = await fetch(rawUrl(t.audio)!);
       const AC = (window as any).AudioContext || (window as any).webkitAudioContext, ctx = new AC();
       const ab = await res.arrayBuffer();
       const buf: AudioBuffer = await new Promise((ok, no) => { const p = ctx.decodeAudioData(ab, ok, no); if (p?.then) p.then(ok, no); });

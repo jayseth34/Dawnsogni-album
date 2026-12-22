@@ -914,3 +914,10 @@ html { background: var(--black); }
 .gsi-busy { margin: 8px 0 0; text-align: center; color: var(--muted); font-size: 13px; }
 .pf-sync ds-gbtn { flex: none; min-width: 240px; }
 @media (max-width: 760px) { .pf-sync ds-gbtn { min-width: 0; width: 100%; } }
+
+/* ---------- offline ---------- */
+.trow.nodl { opacity: 0.38; }
+.trow.nodl:hover { opacity: 0.55; }
+.dlb { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 6px; border-radius: 4px; font-size: 10px; font-weight: 800; line-height: 1; color: #0b0b0b; background: #7fd99a; vertical-align: 1px; }
+.offline-pill { position: fixed; z-index: 60; left: 50%; translate: -50% 0; top: calc(env(safe-area-inset-top) + 76px); padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--text); background: rgba(20,20,20,0.8); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 10px 30px -10px #000; pointer-events: none; white-space: nowrap; }
+.offline-pill::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: #e0a23a; vertical-align: 1px; }

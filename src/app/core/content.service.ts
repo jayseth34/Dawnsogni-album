@@ -9,6 +9,8 @@ export const BRANCH = 'gh-pages';
 const RAW = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
 
 /** A file uploaded seconds ago may not be on Pages yet — fall back to GitHub directly. */
+const SAVED = 'ds_content_saved';
+
 export function rawUrl(u: string): string | null {
   try {
     const x = new URL(u, location.href), i = x.pathname.indexOf('/media/');
@@ -33,14 +35,37 @@ export class ContentService {
 
   async load() {
     let c: SiteContent | null = null;
-    try {
-      const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/content.json?ref=${BRANCH}&t=${Date.now()}`,
-        { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-store' });
-      if (r.ok) c = await r.json();
-    } catch {}
-    if (!c) { try { c = await (await fetch('content.json?v=' + Date.now(), { cache: 'no-store' })).json(); } catch {} }
+    const t = (ms: number) => (AbortSignal as any).timeout ? (AbortSignal as any).timeout(ms) : undefined;
+    if (navigator.onLine !== false) {
+      try {
+        const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/content.json?ref=${BRANCH}&t=${Date.now()}`,
+          { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-store', signal: t(8000) });
+        if (r.ok) c = await r.json();
+      } catch {}
+      if (!c) { try { c = await (await fetch('content.json?v=' + Date.now(), { cache: 'no-store', signal: t(8000) })).json(); } catch {} }
+    }
+    // offline (or GitHub unreachable): last copy saved on this device
+    if (c) { try { localStorage.setItem(SAVED, JSON.stringify(c)); } catch {} }
+    else { try { c = JSON.parse(localStorage.getItem(SAVED) || 'null'); } catch {} }
+    if (!c) { try { c = await (await fetch('content.json')).json(); } catch {} }   // service-worker copy
     this.raw.set(normalize(c));
     this.loaded.set(true);
+    this.saveCovers();
+  }
+
+  /** Keep every cover on the phone (through the service worker) so the catalogue looks right offline. */
+  private saveCovers() {
+    if (navigator.onLine === false || !navigator.serviceWorker) return;
+    const urls = new Set<string>();
+    for (const r of this.raw().releases) {
+      if (!r.published) continue;
+      for (const u of [r.cover, r.teaserArt, ...r.tracks.map((t) => t.cover)]) if (u && !/^(https?:|data:|blob:)/.test(u)) urls.add(u);
+    }
+    // wait for the service worker to take over the page (first visit), then fetch through it
+    navigator.serviceWorker.ready.then(() => setTimeout(async () => {
+      if (!navigator.serviceWorker.controller) return;
+      for (const u of urls) { try { await fetch(u); } catch {} }
+    }, 4000)).catch(() => {});
   }
 
   /** Published releases with their effective stage, newest first. */

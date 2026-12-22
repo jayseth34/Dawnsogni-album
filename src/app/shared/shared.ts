@@ -106,7 +106,7 @@ export class ReleaseCard {
 @Component({
   selector: 'ds-track-row', standalone: true, imports: [Ico, Art, RouterLink],
   template: `
-    <div class="trow" [class.on]="player.isCurrent(t().id)" (click)="play()">
+    <div class="trow" [class.on]="player.isCurrent(t().id)" [class.nodl]="!ui.online() && !lib.downloaded().includes(t().id)" (click)="play()">
       <span class="trow-n">
         @if (player.isCurrent(t().id) && player.playing()) { <span class="eq"><i></i><i></i><i></i></span> }
         @else { <span class="num">{{ num() }}</span><ds-ico class="pi" name="play" /> }
@@ -115,6 +115,7 @@ export class ReleaseCard {
       <div class="trow-t">
         <b>{{ content.title(t(), r()) }}</b>
         <small>
+          @if (lib.downloaded().includes(t().id)) { <span class="dlb" title="Downloaded — plays offline">↓</span> }
           @if (t().explicit) { <span class="exp" title="Explicit">E</span> }
           @if (!full()) { <span class="pv">Preview</span> }
           @if (sub()) { {{ sub() }} } @else if (showArt()) { <a [routerLink]="['/album', r().id]" (click)="$event.stopPropagation()">{{ r().displayTitle }}</a> }

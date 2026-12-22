@@ -336,8 +336,8 @@ export class Overlays {
     if (a === 'album') { this.p.open.set(false); this.router.navigate(['/album', x.r.id]); }
     if (a === 'share') this.ui.share(this.content.title(x.t, x.r), '/track/' + x.t.id);
     if (a === 'dl') {
-      if (this.lib.downloaded().includes(x.t.id)) { await this.lib.removeDownload(x.t.id, x.t.audio); this.ui.toast('Download removed'); }
-      else { this.ui.toast('Downloading…'); try { await this.lib.download(x.t.id, x.t.audio); this.ui.toast('Downloaded — plays offline'); } catch { this.ui.toast('Download failed'); } }
+      if (this.lib.downloaded().includes(x.t.id)) { await this.lib.removeDownload(x.t.id, x.t.audio, [this.content.art(x.t, x.r), x.t.canvas]); this.ui.toast('Download removed'); }
+      else { this.ui.toast('Downloading…'); try { await this.lib.download(x.t.id, x.t.audio, [this.content.art(x.t, x.r), x.t.canvas]); this.ui.toast('Downloaded — plays offline'); } catch { this.ui.toast('Download failed'); } }
     }
   }
   addTo(pid: string, tid: string) { this.lib.addToPlaylist(pid, tid); this.ui.picker.set(null); this.ui.toast('Added to playlist'); }

@@ -34,6 +34,7 @@ export interface MenuState { trackId: string; x: number; y: number; }
 
 @Injectable({ providedIn: 'root' })
 export class UiService {
+  readonly online = signal(navigator.onLine !== false);
   readonly toastMsg = signal('');
   readonly menu = signal<MenuState | null>(null);
   readonly picker = signal<string | null>(null);   // track id waiting for a playlist choice
@@ -44,6 +45,8 @@ export class UiService {
   readonly installed = signal(matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true);
   readonly isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   constructor() {
+    addEventListener('online', () => this.online.set(true));
+    addEventListener('offline', () => this.online.set(false));
     addEventListener('beforeinstallprompt', (e: any) => { e.preventDefault(); this.installEvt = e; this.canInstall.set(true); });
     addEventListener('appinstalled', () => { this.installed.set(true); this.canInstall.set(false); this.toast('Dawn Sogni installed'); });
   }
